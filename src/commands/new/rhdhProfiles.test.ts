@@ -7,7 +7,7 @@ import {
 
 describe('getRhdhProfile', () => {
   it('falls back from an unlisted patch to its minor-line baseline', () => {
-    expect(getRhdhProfile('2.1.1')).toEqual(getRhdhProfile('2.1.0'));
+    expect(getRhdhProfile('2.2.1')).toEqual(getRhdhProfile('2.2.0'));
   });
 });
 
@@ -29,9 +29,9 @@ describe('resolveRhdhProfile', () => {
     expect(
       resolveRhdhProfile(
         {
-          '2.1.0': baseline,
-          '2.1.1': {
-            extends: '2.1.0',
+          '2.2.0': baseline,
+          '2.2.1': {
+            extends: '2.2.0',
             packageManager: 'yarn@4.1.0',
             devDependencies: { overridden: '1.1.0', added: '1.1.0' },
             resolutions: { resolution: '1.1.0', resolutionAdded: '1.1.0' },
@@ -43,7 +43,7 @@ describe('resolveRhdhProfile', () => {
             },
           },
         },
-        '2.1.1',
+        '2.2.1',
       ),
     ).toEqual({
       templatePackageVersion: '1.0.0',
@@ -83,19 +83,19 @@ describe('resolveRhdhProfile', () => {
 
   it('rejects a missing parent profile', () => {
     expect(() =>
-      resolveRhdhProfile({ '2.1.1': { extends: '2.1.0' } }, '2.1.1'),
-    ).toThrow('RHDH profile "2.1.0" does not exist.');
+      resolveRhdhProfile({ '2.2.1': { extends: '2.2.0' } }, '2.2.1'),
+    ).toThrow('RHDH profile "2.2.0" does not exist.');
   });
 
   it('rejects cyclic profile inheritance', () => {
     expect(() =>
       resolveRhdhProfile(
         {
-          '2.1.0': { extends: '2.1.1' },
-          '2.1.1': { extends: '2.1.0' },
+          '2.2.0': { extends: '2.2.1' },
+          '2.2.1': { extends: '2.2.0' },
         },
-        '2.1.0',
+        '2.2.0',
       ),
-    ).toThrow('RHDH profile inheritance cycle: 2.1.0 -> 2.1.1 -> 2.1.0.');
+    ).toThrow('RHDH profile inheritance cycle: 2.2.0 -> 2.2.1 -> 2.2.0.');
   });
 });

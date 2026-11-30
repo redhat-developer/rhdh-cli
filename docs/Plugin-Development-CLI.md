@@ -81,7 +81,7 @@ rhdh-cli plugin new <name> [options]
 - `--name <name>`: The plugin name (alternative to positional `<name>`).
 - `--type <type>`: Plugin type: `frontend`, `backend`, or `catalog-processor-module`.
 - `--template <name>`: Upstream template name from `@backstage/cli-module-new` (alternative to `--type`).
-- `--rhdh-version <version>`: Target RHDH release version for dependency pinning (e.g. `2.1.0`, `2.1`). Defaults to the latest supported GA release (scaffolding currently supports RHDH 2.1).
+- `--rhdh-version <version>`: Target RHDH release version for dependency pinning (e.g. `2.2.0`, `2.2`). Defaults to the latest supported GA release (scaffolding currently supports RHDH 2.2).
 - `--output <directory>`: Target directory for the scaffolded project (defaults to `<name>`).
 - `--plugin-package <name>`: Override the generated `package.json` package name (defaults to `@internal/backstage-plugin-<name>`).
 - `--module-id <id>`: Override the module identifier for module-type templates (defaults to `<name>`).
@@ -90,8 +90,8 @@ rhdh-cli plugin new <name> [options]
 **Example:**
 
 ```bash
-# Scaffold a frontend plugin for RHDH 2.1
-rhdh-cli plugin new my-custom-plugin --type frontend --rhdh-version 2.1.0
+# Scaffold a frontend plugin for RHDH 2.2
+rhdh-cli plugin new my-custom-plugin --type frontend --rhdh-version 2.2.0
 ```
 
 ### Supported Plugin Types
@@ -140,16 +140,17 @@ rhdh-cli plugin versions:lint [options]       # alias
 
 **Options:**
 
-- `--rhdh-version <version>`: Target RHDH version to validate against (e.g. `2.1.0`, `2.1`, `2.0.0`, `1.10`, `latest`). When `--rhdh-version` is omitted, the CLI reads `backstage.json` in the plugin directory (or the monorepo root) and selects the RHDH release whose compatibility-matrix Backstage version matches that file. If several RHDH releases share that Backstage version, the first matrix entry wins (for example Backstage `1.52.0` selects RHDH `2.0.4`). If no `backstage.json` is found, the default is RHDH `2.1.0`. Pass `--rhdh-version` when you want a specific release.
+- `--rhdh-version <version>`: Target RHDH version to validate against (e.g. `2.1.0`, `2.1`, `2.0.0`, `1.10`, `latest`). When `--rhdh-version` is omitted, the CLI reads `backstage.json` in the plugin directory (or the monorepo root) and selects the RHDH release whose compatibility-matrix Backstage version matches that file. If several RHDH releases share that Backstage version, the first matrix entry wins (for example Backstage `1.52.0` selects RHDH `2.0.4`). If no `backstage.json` is found, the default is RHDH `2.2.0`. Pass `--rhdh-version` when you want a specific release.
 - `--manifest-file <path>`: Path to a local Backstage release manifest JSON file for air-gapped/offline verification.
 - `--json`: Output structured JSON suitable for CI/CD automation and scripts.
 
 ### Version Mapping & 3-Tier Resolution
 
-RHDH versions (e.g. `2.1.0`) differ from Backstage versions (e.g. `1.54.6`). `rhdh-cli` resolves the target version using a 3-tier strategy:
+RHDH versions (e.g. `2.2.0`) differ from Backstage versions (e.g. `1.57.1`). `rhdh-cli` resolves the target version using a 3-tier strategy:
 
 1. **Remote Metadata (Tier 1):** Fetches `build-metadata.json` from the target RHDH release branch in the `redhat-developer/rhdh` repository.
 2. **Static Compatibility Matrix (Tier 2):** Fallback table embedded in the CLI for offline use or when remote lookups are skipped (`RHDH_OFFLINE=true`):
+   - `2.2.0` / `2.2` $\rightarrow$ Backstage `1.57.1`
    - `2.1.0` / `2.1` $\rightarrow$ Backstage `1.54.6`
    - `2.0.4` / `2.0.0` / `2.0` $\rightarrow$ Backstage `1.52.0`
    - `1.10.0` / `1.10` $\rightarrow$ Backstage `1.49.4`

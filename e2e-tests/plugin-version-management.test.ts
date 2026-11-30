@@ -37,9 +37,9 @@ describe('plugin version management e2e', () => {
     log(`rhdh-cli: ${rhdhCli}`);
     log(`workspace: ${tmpDir}`);
 
-    // Scaffold a standalone frontend plugin pinned to RHDH 2.1.0
+    // Scaffold a standalone frontend plugin pinned to RHDH 2.2.0
     await runCommand(
-      `"${rhdhCli}" plugin new test-plugin --type frontend --output "${pluginDir}" --rhdh-version 2.1.0`,
+      `"${rhdhCli}" plugin new test-plugin --type frontend --output "${pluginDir}" --rhdh-version 2.2.0`,
     );
 
     log('Installing baseline dependencies in test plugin');
@@ -89,18 +89,18 @@ describe('plugin version management e2e', () => {
 
       // Human output mode
       const { stdout, stderr, message } = await runExpectingFailure(
-        `"${rhdhCli}" plugin check-versions --rhdh-version 2.1.0`,
+        `"${rhdhCli}" plugin check-versions --rhdh-version 2.2.0`,
         { cwd: pluginDir },
       );
       const combined = stdout + stderr + message;
       expect(combined).toContain('mismatch');
       expect(combined).toContain('@backstage/core-plugin-api');
-      // Remediation uses the resolved RHDH version (remote may map 2.1.0 -> 2.1.x).
-      expect(combined).toMatch(/rhdh-cli plugin upgrade 2\.1\.\d+/);
+      // Remediation uses the resolved RHDH version (remote may map 2.2.0 -> 2.2.x).
+      expect(combined).toMatch(/rhdh-cli plugin upgrade 2\.2\.\d+/);
 
       // JSON mode
       const jsonRes = await runExpectingFailure(
-        `"${rhdhCli}" plugin check-versions --rhdh-version 2.1.0 --json`,
+        `"${rhdhCli}" plugin check-versions --rhdh-version 2.2.0 --json`,
         { cwd: pluginDir },
       );
       const parsed = JSON.parse(jsonRes.stdout);
@@ -123,7 +123,7 @@ describe('plugin version management e2e', () => {
       });
 
       const { stdout, stderr, message } = await runExpectingFailure(
-        `"${rhdhCli}" plugin versions:lint --rhdh-version 2.1.0`,
+        `"${rhdhCli}" plugin versions:lint --rhdh-version 2.2.0`,
         { cwd: pluginDir },
       );
       const combined = stdout + stderr + message;
@@ -133,7 +133,7 @@ describe('plugin version management e2e', () => {
 
     it('passes with exit code 0 when dependencies align with targeted release', async () => {
       const { stdout } = await runCommand(
-        `"${rhdhCli}" plugin check-versions --rhdh-version 2.1.0 --json`,
+        `"${rhdhCli}" plugin check-versions --rhdh-version 2.2.0 --json`,
         { cwd: pluginDir },
       );
       const parsed = JSON.parse(stdout);
@@ -197,7 +197,7 @@ describe('plugin version management e2e', () => {
 
     it('--dry-run displays planned updates without modifying files on disk', async () => {
       const { stdout, stderr } = await runCommand(
-        `"${rhdhCli}" plugin upgrade 2.1.0 --dry-run`,
+        `"${rhdhCli}" plugin upgrade 2.2.0 --dry-run`,
         { cwd: pluginDir },
       );
       const combined = stdout + stderr;
@@ -223,7 +223,7 @@ describe('plugin version management e2e', () => {
 
     it('--skip-install modifies package.json and backstage.json without running install', async () => {
       const { stdout } = await runCommand(
-        `"${rhdhCli}" plugin upgrade 2.1.0 --skip-install --json`,
+        `"${rhdhCli}" plugin upgrade 2.2.0 --skip-install --json`,
         { cwd: pluginDir },
       );
       const parsed = JSON.parse(stdout);
@@ -247,7 +247,7 @@ describe('plugin version management e2e', () => {
     it('performs full upgrade with package manager install and alias plugin versions:bump', async () => {
       log('Running full upgrade via alias plugin versions:bump');
       const { stdout, stderr } = await runCommand(
-        `"${rhdhCli}" plugin versions:bump 2.1.0`,
+        `"${rhdhCli}" plugin versions:bump 2.2.0`,
         {
           cwd: pluginDir,
           env: { ...process.env, YARN_ENABLE_IMMUTABLE_INSTALLS: 'false' },
@@ -260,16 +260,16 @@ describe('plugin version management e2e', () => {
         path.join(pluginDir, 'backstage.json'),
       );
       expect(currentBackstageJson.version).not.toBe('1.52.0');
-      expect(currentBackstageJson.version).toMatch(/^1\.54\./);
+      expect(currentBackstageJson.version).toMatch(/^1\.57\./);
 
       const currentPkg = await fs.readJson(
         path.join(pluginDir, 'package.json'),
       );
       expect(currentPkg.dependencies['@backstage/core-plugin-api']).toBe(
-        '^1.12.9',
+        '^1.13.0',
       );
       expect(currentPkg.dependencies['@backstage/core-components']).toBe(
-        '^0.18.13',
+        '^0.18.16',
       );
 
       const currentYarnLock = await fs.readFile(
@@ -277,10 +277,10 @@ describe('plugin version management e2e', () => {
         'utf8',
       );
       expect(currentYarnLock).toContain(
-        '@backstage/core-plugin-api@npm:^1.12.9',
+        '@backstage/core-plugin-api@npm:^1.13.0',
       );
       expect(currentYarnLock).toContain(
-        '@backstage/core-components@npm:^0.18.13',
+        '@backstage/core-components@npm:^0.18.16',
       );
     });
   });
@@ -432,7 +432,7 @@ describe('plugin version management e2e', () => {
 
   describe('post-upgrade build and dynamic export', () => {
     it('builds and exports successfully as a dynamic plugin without version conflicts', async () => {
-      // Skew the real plugin off 2.1.0 pins to verify upgrade with install, build, and export
+      // Skew the real plugin off 2.2.0 pins to verify upgrade with install, build, and export
       const pkg = await fs.readJson(path.join(pluginDir, 'package.json'));
       pkg.dependencies['@backstage/core-components'] = '^0.18.11';
       pkg.dependencies['@backstage/core-plugin-api'] = '^1.12.7';
@@ -446,14 +446,14 @@ describe('plugin version management e2e', () => {
         { spaces: 2 },
       );
 
-      log('Upgrading skewed plugin back to 2.1.0 with package manager install');
-      await runCommand(`"${rhdhCli}" plugin upgrade 2.1.0`, {
+      log('Upgrading skewed plugin back to 2.2.0 with package manager install');
+      await runCommand(`"${rhdhCli}" plugin upgrade 2.2.0`, {
         cwd: pluginDir,
         env: { ...process.env, YARN_ENABLE_IMMUTABLE_INSTALLS: 'false' },
       });
 
       const checkRes = await runCommand(
-        `"${rhdhCli}" plugin check-versions --rhdh-version 2.1.0 --json`,
+        `"${rhdhCli}" plugin check-versions --rhdh-version 2.2.0 --json`,
         { cwd: pluginDir },
       );
       expect(JSON.parse(checkRes.stdout).valid).toBe(true);
@@ -461,7 +461,7 @@ describe('plugin version management e2e', () => {
       const targetBackstageJson = await fs.readJson(
         path.join(pluginDir, 'backstage.json'),
       );
-      expect(targetBackstageJson.version).toMatch(/^1\.54\./);
+      expect(targetBackstageJson.version).toMatch(/^1\.57\./);
 
       log(
         'Typechecking and generating declarations in upgraded plugin project',
