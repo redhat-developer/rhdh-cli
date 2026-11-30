@@ -1,0 +1,33 @@
+version: 2
+updates:
+  # Security updates only. Version updates stay off so that the @backstage/*
+  # versions keep moving through `yarn backstage:bump` and the compatibility
+  # matrix in src/lib/rhdhVersion.ts, in step with the Backstage release that
+  # the rhdh repo ships.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    labels: ["dependencies"]
+    groups:
+      production-security:
+        applies-to: security-updates
+        dependency-type: production
+      development-security:
+        applies-to: security-updates
+        dependency-type: development
+    ignore:
+      - dependency-name: "@backstage/*"
+      - dependency-name: "@red-hat-developer-hub/*"
+
+  # Action pins are unrelated to the Backstage release, so these keep their
+  # scheduled version updates.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies"]
+    groups:
+      github-actions:
+        patterns: ["*"]
