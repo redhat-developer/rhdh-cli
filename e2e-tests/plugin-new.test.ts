@@ -180,7 +180,7 @@ describe('plugin new', () => {
     logSection('Generate frontend plugin');
     const tScaffold = Date.now();
     await runCommand(
-      `"${rhdhCli}" plugin new example-plugin --type frontend --output "${frontendPluginDir}" --rhdh-version 2.1.0`,
+      `"${rhdhCli}" plugin new example-plugin --type frontend --output "${frontendPluginDir}" --rhdh-version 2.2.0`,
     );
     const scaffoldMs = Date.now() - tScaffold;
 
@@ -240,7 +240,7 @@ describe('plugin new', () => {
     // scaffolder's package-name override.
     const unscopedPluginDir = path.join(tmpDir, 'frontend-plugin-unscoped');
     await runCommand(
-      `"${rhdhCli}" plugin new other-plugin --type frontend --plugin-package plugin-test-unscoped --output "${unscopedPluginDir}" --rhdh-version 2.1.0`,
+      `"${rhdhCli}" plugin new other-plugin --type frontend --plugin-package plugin-test-unscoped --output "${unscopedPluginDir}" --rhdh-version 2.2.0`,
     );
     await buildAndExport(unscopedPluginDir);
     await runCommand(
@@ -294,7 +294,7 @@ describe('plugin new', () => {
     logSection('Generate backend plugin');
     const tScaffold = Date.now();
     await runCommand(
-      `"${rhdhCli}" plugin new example-plugin --type backend --output "${pluginDir}" --rhdh-version 2.1.0`,
+      `"${rhdhCli}" plugin new example-plugin --type backend --output "${pluginDir}" --rhdh-version 2.2.0`,
     );
     const scaffoldMs = Date.now() - tScaffold;
 
@@ -315,7 +315,7 @@ describe('plugin new', () => {
     logSection('Generate catalog processor module');
     const tScaffold = Date.now();
     await runCommand(
-      `"${rhdhCli}" plugin new example-plugin --type catalog-processor-module --output "${pluginDir}" --rhdh-version 2.1.0`,
+      `"${rhdhCli}" plugin new example-plugin --type catalog-processor-module --output "${pluginDir}" --rhdh-version 2.2.0`,
     );
     const scaffoldMs = Date.now() - tScaffold;
 
