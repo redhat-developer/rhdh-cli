@@ -191,4 +191,4 @@ To update `@backstage/*` dependencies to a new Backstage release:
 
 ## Reporting Issues
 
-Report bugs and feature requests through the [Red Hat Developer Hub Jira project (RHIDP)](https://issues.redhat.com/projects/RHIDP/summary).
+Report bugs in the [Red Hat Developer Hub Bugs Jira project (RHDHBUGS)](https://redhat.atlassian.net/projects/RHDHBUGS/summary).
