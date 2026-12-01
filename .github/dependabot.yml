@@ -18,8 +18,12 @@ updates:
         applies-to: security-updates
         dependency-type: development
     ignore:
+      # Pinned to the Backstage release the rhdh repo ships, so no pull request
+      # is opened for them, security updates included.  An advisory in one of
+      # these packages is triaged by hand and fixed through the bump below,
+      # which moves the whole release rather than a single package.
+      # See "Bumping Backstage Dependencies" in CONTRIBUTING.md.
       - dependency-name: '@backstage/*'
-      - dependency-name: '@red-hat-developer-hub/*'
 
   # Action pins are unrelated to the Backstage release, so these keep their
   # scheduled version updates.
@@ -31,3 +35,9 @@ updates:
     groups:
       github-actions:
         patterns: ['*']
+    ignore:
+      # The reusable workflows are pinned to a fullsend release that has to
+      # match .fullsend/config.yaml and the review harness.  `fullsend repos
+      # install` moves all three together; a lone workflow bump would leave
+      # them out of step, so these pins are excluded here.
+      - dependency-name: 'fullsend-ai/fullsend'
