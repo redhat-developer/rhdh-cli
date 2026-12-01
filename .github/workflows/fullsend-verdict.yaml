@@ -6,30 +6,29 @@
 # a ruleset's required_approving_review_count, so fullsend's APPROVE is advisory.
 # A commit status is not.
 #
-# Why these triggers. A `pull_request` run for a fork PR gets a read-only token
-# and could not post a status, and `pull_request_target` is blocked by default on
-# public repositories from 2026-12-02 (fullsend ADR-0164). An `issues` trigger
-# does not work either: despite the wording in GitHub's events reference, a label
-# changed on a pull request is not delivered as an `issues` event, which was
-# confirmed on a throwaway repository (an `issues` workflow fired for a plain
-# issue and not for a labelled PR). What is left:
+# Why these triggers, and why none of them is a `pull_request*` event. A
+# `pull_request` run executes this file from the PR's merge ref, so a same-repo
+# branch could ship an edited copy that always posts success, and for a fork it
+# gets a read-only token and could not post anything at all.
+# `pull_request_review` behaves the same way and was dropped for that reason.
+# `pull_request_target` is blocked by default on public repositories from
+# 2026-12-02 (fullsend ADR-0164). An `issues` trigger does not work either:
+# despite the wording in GitHub's events reference, a label changed on a pull
+# request is not delivered as an `issues` event, which was confirmed on a
+# throwaway repository (an `issues` workflow fired for a plain issue and not for
+# a labelled PR). What is left runs this file from the default branch, always:
 #
-#   issue_comment        fullsend rewrites its own status comment at the end of
-#                        every review round, and that runs here in the base
-#                        repository's context with a write token, whatever branch
-#                        the PR came from.
-#   pull_request_review  a submission or dismissal, same-repo only (a fork's run
-#                        gets a read-only token). This is what withdraws a status
-#                        without waiting for the sweep.
-#   schedule             a sweep over open PRs, so a missed event or a status left
-#                        over from an earlier head converges instead of standing
-#                        until someone notices. Public repositories disable an
-#                        inactive scheduled workflow after 60 days, so this is a
-#                        backstop and not the primary path.
-#
-# There is deliberately no plain `pull_request` trigger. It would only buy a
-# faster `pending` when fullsend drops the label at the start of a round, it
-# cannot run for a fork at all, and it runs this file from the PR's merge ref.
+#   issue_comment  fullsend rewrites its own status comment at the end of every
+#                  review round, and that runs in the base repository's context
+#                  with a write token, whatever branch the PR came from.
+#   schedule       a sweep over open PRs. This is the only thing that withdraws a
+#                  status when a review is dismissed or a label is removed, so the
+#                  window is up to one sweep interval. Public repositories disable
+#                  an inactive scheduled workflow after 60 days; this repository
+#                  is never inactive for that long.
+#   workflow_dispatch
+#                  pinned to the default branch below, because a dispatch adopts
+#                  the workflow file from whichever ref it names.
 #
 # Why the verdict is derived and not read off the label: the label alone is a
 # token anyone with write access can paste onto a PR. The status asserts
@@ -38,16 +37,15 @@
 # What this does not do: the status is posted with the default `github.token`,
 # so its source is the GitHub Actions app, and a write-access user can post the
 # same context from a workflow of their own (`on: push` to their own branch is
-# enough). A ruleset can only pin the source to that app. Closing this needs a
-# dedicated GitHub App with `statuses: write` as the pinned source; see the
-# follow-up noted on the pull request that added this.
+# enough). A ruleset can only pin the source to that app. Do not treat this
+# status as a boundary against write-access users until it is posted by a
+# dedicated GitHub App with `statuses: write`, pinned as the required check's
+# source; that is described on the pull request that added this file.
 name: fullsend verdict
 
 on:
   issue_comment:
     types: [created, edited]
-  pull_request_review:
-    types: [submitted, dismissed]
   schedule:
     # Sweep for statuses no event is going to correct.
     - cron: '*/20 * * * *'
@@ -68,16 +66,12 @@ jobs:
     # skipped would otherwise cancel the real one for the same pull request.
     #
     # An `issue_comment` run matters only when fullsend wrote the comment. A
-    # `pull_request_review` run from a fork gets a read-only token, and fullsend's
-    # comment edit covers those. A `workflow_dispatch` run adopts the workflow
-    # file from whichever ref it is dispatched against, so it is pinned to the
-    # default branch.
+    # `workflow_dispatch` run adopts the workflow file from whichever ref it is
+    # dispatched against, so it is pinned to the default branch.
     if: >-
       github.event_name == 'schedule'
       || (github.event_name == 'workflow_dispatch'
           && github.ref_name == github.event.repository.default_branch)
-      || (github.event_name == 'pull_request_review'
-          && github.event.pull_request.head.repo.full_name == github.repository)
       || (github.event_name == 'issue_comment'
           && github.event.issue.pull_request != null
           && github.event.comment.user.login ==
@@ -132,21 +126,39 @@ jobs:
                   | if . == null or .commit_id != $sha then "" else .state end'
           }
 
-          has_label() {
-            local pr="$1" want="$2"
-            gh api "repos/$REPO/issues/$pr/labels" --paginate --slurp \
-              | jq -e --arg want "$want" 'any(.[][]; .name == $want)' >/dev/null
+          # Everything the verdict depends on, read in one go: the head, the
+          # labels and the reviewer's newest review of that head. Reading it twice,
+          # once to decide and once to publish, is what keeps a sweep from
+          # restoring a verdict that a newer run has just withdrawn. A read that
+          # fails returns non-zero rather than looking like a missing label.
+          SNAP_HEAD=""
+          SNAP_LABELS=""
+          SNAP_REVIEW=""
+          take_snapshot() {
+            local pr="$1"
+            SNAP_HEAD=$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha) || return 1
+            SNAP_LABELS=$(gh api "repos/$REPO/issues/$pr/labels" --paginate --slurp \
+              | jq -r '.[][] | .name') || return 1
+            SNAP_REVIEW=$(review_state_at "$pr" "$SNAP_HEAD") || return 1
+          }
+
+          label_present() {
+            grep -qxF -- "$1" <<<"$SNAP_LABELS"
           }
 
           # The commit status API accepts at most 1000 statuses per commit and
           # context, and the sweep would otherwise mint 72 a day per head on an
           # idle PR. Re-posting an identical state and description is pointless,
           # so skip it and leave the existing target_url in place.
+          #
+          # The list endpoint returns newest first, so the first entry for this
+          # context is the current one. The combined endpoint is capped at 30
+          # entries and would drop this context on a busy commit.
           status_unchanged() {
             local sha="$1" state="$2" desc="$3" current
-            current=$(gh api "repos/$REPO/commits/$sha/status" \
+            current=$(gh api "repos/$REPO/commits/$sha/statuses?per_page=100" \
               | jq -r --arg c "$CONTEXT" '
-                  [ .statuses[] | select(.context == $c) ] | first
+                  map(select(.context == $c)) | first
                   | if . == null then "" else "\(.state)|\(.description)" end')
             [ "$current" = "$state|$desc" ]
           }
@@ -166,31 +178,36 @@ jobs:
 
           evaluate() {
             local pr="$1"
-            local head short now state=pending desc review=""
+            local head short state desc review
+            local was_head was_labels was_review
 
-            head=$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha)
+            take_snapshot "$pr" || return 1
+
+            # fullsend writes the label, the review and the comment seconds
+            # apart, and whichever event arrives first can win. On the event path,
+            # wait for the review to appear. The sweep is not racing a write in
+            # progress, so it reads once.
+            if [ "$EVENT_NAME" != schedule ] \
+               && label_present "$READY_LABEL" && [ -z "$SNAP_REVIEW" ]; then
+              for _ in 1 2 3 4 5 6; do
+                sleep 10
+                take_snapshot "$pr" || return 1
+                [ -n "$SNAP_REVIEW" ] && break
+              done
+            fi
+
+            head="$SNAP_HEAD"
             short=${head:0:12}
+            state=pending
             desc="Awaiting fullsend review of $short"
 
             # Rejection wins when the signals conflict: two labels on one pull
             # request should not read as an approval.
-            if has_label "$pr" "$REJECTED_LABEL"; then
+            if label_present "$REJECTED_LABEL"; then
               state=failure
               desc="fullsend rejected $short"
-            elif has_label "$pr" "$READY_LABEL"; then
-              # The harness writes the label, the review and the comment a few
-              # seconds apart, and whichever event arrives first can win. Re-read
-              # the reviews on each attempt rather than filtering a cached copy.
-              # The sweep is not racing a write in progress, so it reads once.
-              if [ "$EVENT_NAME" = schedule ]; then
-                review=$(review_state_at "$pr" "$head")
-              else
-                for _ in 1 2 3 4 5 6; do
-                  review=$(review_state_at "$pr" "$head")
-                  [ -n "$review" ] && break
-                  sleep 10
-                done
-              fi
+            elif label_present "$READY_LABEL"; then
+              review="$SNAP_REVIEW"
               case "$review" in
                 APPROVED)
                   state=success
@@ -202,20 +219,22 @@ jobs:
                   echo "::warning::$READY_LABEL is set on #$pr but $REVIEWER has no review of $short"
                   desc="$READY_LABEL without an approval on $short" ;;
               esac
-            else
-              review=$(review_state_at "$pr" "$head")
-              if [ "$review" = CHANGES_REQUESTED ]; then
-                state=failure
-                desc="fullsend requested changes on $short"
-              fi
+            elif [ "$SNAP_REVIEW" = CHANGES_REQUESTED ]; then
+              state=failure
+              desc="fullsend requested changes on $short"
             fi
 
-            # A sweep can be overtaken by a push while it works through its list,
-            # and publishing a verdict on a head that has moved would only age a
-            # status on an abandoned commit. Leave it to the run for the new head.
-            now=$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha)
-            if [ "$now" != "$head" ]; then
-              echo "#$pr head moved from ${head:0:12} to ${now:0:12}; leaving it to the next run"
+            # Read again immediately before publishing. A push, a label change or
+            # a dismissed review in the meantime belongs to whichever run saw it;
+            # publishing the older reading here would undo it.
+            was_head="$SNAP_HEAD"
+            was_labels="$SNAP_LABELS"
+            was_review="$SNAP_REVIEW"
+            take_snapshot "$pr" || return 1
+            if [ "$SNAP_HEAD" != "$was_head" ] \
+               || [ "$SNAP_LABELS" != "$was_labels" ] \
+               || [ "$SNAP_REVIEW" != "$was_review" ]; then
+              echo "#$pr changed while it was being evaluated; leaving it to the run that saw it"
               return 0
             fi
 
