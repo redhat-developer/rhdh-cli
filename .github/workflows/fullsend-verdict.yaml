@@ -23,9 +23,10 @@
 #                  with a write token, whatever branch the PR came from.
 #   schedule       a sweep over open PRs. This is the only thing that withdraws a
 #                  status when a review is dismissed or a label is removed, so the
-#                  window is up to one sweep interval. Public repositories disable
-#                  an inactive scheduled workflow after 60 days; this repository
-#                  is never inactive for that long.
+#                  window is at least one sweep interval and can be longer:
+#                  GitHub delays scheduled runs under load and drops some of them.
+#                  Public repositories also disable an inactive scheduled workflow
+#                  after 60 days; this repository is never inactive for that long.
 #   workflow_dispatch
 #                  pinned to the default branch below, because a dispatch adopts
 #                  the workflow file from whichever ref it names.
@@ -117,11 +118,19 @@ jobs:
           # State of the newest review by the reviewer bot against a specific
           # commit, or empty when the bot has not reviewed that commit. A review
           # of an older commit says nothing about this one.
+          #
+          # Only the three states that carry a verdict are considered.
+          # `COMMENTED` reviews are discussion, and one posted after an approval
+          # would otherwise demote it here while GitHub's own review decision
+          # still counts the approval.
           review_state_at() {
             local pr="$1" sha="$2"
             gh api "repos/$REPO/pulls/$pr/reviews?per_page=100" --paginate --slurp \
               | jq -r --arg sha "$sha" --arg who "$REVIEWER" '
                   [ .[][] | select(.user.login == $who) ]
+                  | map(select(.state == "APPROVED"
+                               or .state == "CHANGES_REQUESTED"
+                               or .state == "DISMISSED"))
                   | sort_by(.submitted_at) | last
                   | if . == null or .commit_id != $sha then "" else .state end'
           }
@@ -131,15 +140,23 @@ jobs:
           # once to decide and once to publish, is what keeps a sweep from
           # restoring a verdict that a newer run has just withdrawn. A read that
           # fails returns non-zero rather than looking like a missing label.
+          #
+          # The head is kept as soon as it is read, so a failure later in the
+          # snapshot still leaves the caller able to name the commit it could not
+          # evaluate. Labels and review are only replaced once both have been read,
+          # so a half-read snapshot is never compared against a complete one.
           SNAP_HEAD=""
           SNAP_LABELS=""
           SNAP_REVIEW=""
           take_snapshot() {
-            local pr="$1"
-            SNAP_HEAD=$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha) || return 1
-            SNAP_LABELS=$(gh api "repos/$REPO/issues/$pr/labels" --paginate --slurp \
+            local pr="$1" head labels review
+            head=$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha) || return 1
+            SNAP_HEAD="$head"
+            labels=$(gh api "repos/$REPO/issues/$pr/labels" --paginate --slurp \
               | jq -r '.[][] | .name') || return 1
-            SNAP_REVIEW=$(review_state_at "$pr" "$SNAP_HEAD") || return 1
+            review=$(review_state_at "$pr" "$head") || return 1
+            SNAP_LABELS="$labels"
+            SNAP_REVIEW="$review"
           }
 
           label_present() {
@@ -177,6 +194,18 @@ jobs:
                   --jq '"\(.state) \(.context) on \(.sha[0:12])"'
           }
 
+          # A verdict this script could not compute is not a clean verdict. An
+          # earlier `success` on the same head would otherwise stand while nothing
+          # is checking that head any more, so publish `error` for it and let the
+          # next sweep replace it. Nothing is published when the head itself was
+          # never read, since there is no commit to attach it to.
+          mark_unknown() {
+            local pr="$1"
+            [ -n "$SNAP_HEAD" ] || return 0
+            echo "::warning::could not evaluate #$pr"
+            post_status "$SNAP_HEAD" error "could not evaluate #$pr"
+          }
+
           evaluate() {
             local pr="$1"
             local head short state desc review
@@ -186,14 +215,20 @@ jobs:
 
             # fullsend writes the label, the review and the comment seconds
             # apart, and whichever event arrives first can win. On the event path,
-            # wait for the review to appear. The sweep is not racing a write in
-            # progress, so it reads once.
-            if [ "$EVENT_NAME" != schedule ] \
-               && label_present "$READY_LABEL" && [ -z "$SNAP_REVIEW" ]; then
+            # wait for whichever half of the pair is missing: a label without a
+            # review, or an approval that has not been labelled yet. The sweep is
+            # not racing a write in progress, so it reads once.
+            if [ "$EVENT_NAME" != schedule ]; then
               for _ in 1 2 3 4 5 6; do
-                sleep 10
-                take_snapshot "$pr" || return 1
-                [ -n "$SNAP_REVIEW" ] && break
+                if { label_present "$READY_LABEL" && [ -z "$SNAP_REVIEW" ]; } \
+                   || { [ "$SNAP_REVIEW" = APPROVED ] \
+                        && ! label_present "$READY_LABEL" \
+                        && ! label_present "$REJECTED_LABEL"; }; then
+                  sleep 10
+                  take_snapshot "$pr" || return 1
+                  continue
+                fi
+                break
               done
             fi
 
@@ -235,7 +270,7 @@ jobs:
             if [ "$SNAP_HEAD" != "$was_head" ] \
                || [ "$SNAP_LABELS" != "$was_labels" ] \
                || [ "$SNAP_REVIEW" != "$was_review" ]; then
-              echo "#$pr changed while it was being evaluated; leaving it to the run that saw it"
+              echo "#$pr changed while it was being evaluated; the run that saw the change owns the verdict"
               return 0
             fi
 
@@ -244,14 +279,17 @@ jobs:
           }
 
           if [ -n "${PR:-}" ]; then
-            [[ "$PR" =~ ^[1-9][0-9]*$ ]] || { echo "::error::not a pull request number: $PR"; exit 1; }
-            evaluate "$PR"
+            # The value is not echoed: a dispatch can carry newlines and workflow
+            # commands, and only a write-access user can dispatch anyway.
+            [[ "$PR" =~ ^[1-9][0-9]*$ ]] \
+              || { echo "::error::workflow_dispatch input 'pr' is not a pull request number"; exit 1; }
+            evaluate "$PR" || { mark_unknown "$PR" || true; exit 1; }
           else
             # Drafts are not mergeable, so they are left alone until they are
             # marked ready, which the sweep picks up on a later run.
             gh api "repos/$REPO/pulls?state=open&per_page=100" --paginate --slurp \
               | jq -r '.[][] | select(.draft | not) | .number' \
               | while read -r n; do
-                  evaluate "$n" || echo "::warning::could not evaluate #$n"
+                  evaluate "$n" || mark_unknown "$n" || true
                 done
           fi
