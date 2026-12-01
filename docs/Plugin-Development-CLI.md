@@ -81,7 +81,7 @@ rhdh-cli plugin new <name> [options]
 - `--name <name>`: The plugin name (alternative to positional `<name>`).
 - `--type <type>`: Plugin type: `frontend`, `backend`, or `catalog-processor-module`.
 - `--template <name>`: Upstream template name from `@backstage/cli-module-new` (alternative to `--type`).
-- `--rhdh-version <version>`: Target RHDH release version for dependency pinning (e.g. `2.2.0`, `2.2`). Defaults to the latest supported GA release (scaffolding currently supports RHDH 2.2).
+- `--rhdh-version <version>`: Target RHDH release version for dependency pinning (e.g. `2.2.0`, `2.2`). Defaults to `2.2.0`, the RHDH release this CLI line targets. Scaffolding only supports the RHDH minor that matches the CLI, so use rhdh-cli `2.1.x` to scaffold a plugin for RHDH 2.1.
 - `--output <directory>`: Target directory for the scaffolded project (defaults to `<name>`).
 - `--plugin-package <name>`: Override the generated `package.json` package name (defaults to `@internal/backstage-plugin-<name>`).
 - `--module-id <id>`: Override the module identifier for module-type templates (defaults to `<name>`).
@@ -208,7 +208,7 @@ rhdh-cli plugin versions:bump [rhdhVersion] [options]   # alias
 
 **Arguments:**
 
-- `[rhdhVersion]`: Target RHDH version (e.g. `2.1.0`, `2.1`, `2.0.0`, `latest`). Defaults to latest GA release when omitted.
+- `[rhdhVersion]`: Target RHDH version (e.g. `2.1.0`, `2.1`, `2.0.0`, `latest`). Defaults to `2.2.0`, the RHDH release this CLI line targets.
 
 **Options:**
 
