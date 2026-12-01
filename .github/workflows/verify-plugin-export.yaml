@@ -27,12 +27,12 @@ jobs:
       CI: true
     steps:
       - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with:
           ref: ${{ inputs.branch || '' }}
 
       - name: Set up Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: '.nvmrc'
 
@@ -46,7 +46,7 @@ jobs:
         run: yarn pack --filename rhdh-cli.tgz
 
       - name: Upload CLI artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rhdh-cli-tgz
           path: rhdh-cli.tgz
@@ -73,13 +73,13 @@ jobs:
           - theme
     steps:
       - name: Checkout rhdh-cli
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with:
           ref: ${{ inputs.branch || '' }}
           path: rhdh-cli
 
       - name: Set up Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: 'rhdh-cli/.nvmrc'
 
@@ -88,7 +88,7 @@ jobs:
         working-directory: rhdh-cli
 
       - name: Download CLI artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: rhdh-cli-tgz
           path: rhdh-cli
@@ -97,7 +97,7 @@ jobs:
         run: npm install -g ./rhdh-cli/rhdh-cli.tgz
 
       - name: Clone overlays repo
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with:
           repository: redhat-developer/rhdh-plugin-export-overlays
           # For manual dispatched runs, use the input variable.
