@@ -14,14 +14,22 @@
 # confirmed on a throwaway repository (an `issues` workflow fired for a plain
 # issue and not for a labelled PR). What is left:
 #
-#   issue_comment  fullsend rewrites its own status comment at the end of every
-#                  review round, and that runs here in the base repository's
-#                  context with a write token, whatever branch the PR came from.
-#   pull_request   label changes, which fullsend makes at the start and end of a
-#                  round. Same-repo only: a fork's run gets a read-only token.
-#   schedule       a sweep over open PRs, so a missed event, a dismissed review
-#                  or a status left over from an earlier head converges instead
-#                  of standing until someone notices.
+#   issue_comment        fullsend rewrites its own status comment at the end of
+#                        every review round, and that runs here in the base
+#                        repository's context with a write token, whatever branch
+#                        the PR came from.
+#   pull_request_review  a submission or dismissal, same-repo only (a fork's run
+#                        gets a read-only token). This is what withdraws a status
+#                        without waiting for the sweep.
+#   schedule             a sweep over open PRs, so a missed event or a status left
+#                        over from an earlier head converges instead of standing
+#                        until someone notices. Public repositories disable an
+#                        inactive scheduled workflow after 60 days, so this is a
+#                        backstop and not the primary path.
+#
+# There is deliberately no plain `pull_request` trigger. It would only buy a
+# faster `pending` when fullsend drops the label at the start of a round, it
+# cannot run for a fork at all, and it runs this file from the PR's merge ref.
 #
 # Why the verdict is derived and not read off the label: the label alone is a
 # token anyone with write access can paste onto a PR. The status asserts
@@ -29,16 +37,17 @@
 #
 # What this does not do: the status is posted with the default `github.token`,
 # so its source is the GitHub Actions app, and a write-access user can post the
-# same context from a workflow of their own. A ruleset can only pin the source to
-# that app. Closing this needs a dedicated GitHub App with `statuses: write` as
-# the pinned source; see the follow-up noted on the pull request that added this.
+# same context from a workflow of their own (`on: push` to their own branch is
+# enough). A ruleset can only pin the source to that app. Closing this needs a
+# dedicated GitHub App with `statuses: write` as the pinned source; see the
+# follow-up noted on the pull request that added this.
 name: fullsend verdict
 
 on:
   issue_comment:
     types: [created, edited]
-  pull_request:
-    types: [labeled, unlabeled]
+  pull_request_review:
+    types: [submitted, dismissed]
   schedule:
     # Sweep for statuses no event is going to correct.
     - cron: '*/20 * * * *'
@@ -51,30 +60,35 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: >-
-    fullsend-verdict-${{
-      github.event.pull_request.number || github.event.issue.number
-      || inputs.pr || 'sweep'
-    }}
-  cancel-in-progress: ${{ github.event_name != 'schedule' }}
-
 jobs:
   verdict:
     name: Publish fullsend verdict
-    # An `issue_comment` run only matters when fullsend wrote the comment; the
-    # workflow's own status has no bearing on anything else. A `pull_request`
-    # run from a fork cannot write a status, and fullsend's comment edit covers
-    # that case.
+    # Only runs that can actually publish something are admitted, because the
+    # concurrency group below keys on the pull request: a run that ends up
+    # skipped would otherwise cancel the real one for the same pull request.
+    #
+    # An `issue_comment` run matters only when fullsend wrote the comment. A
+    # `pull_request_review` run from a fork gets a read-only token, and fullsend's
+    # comment edit covers those. A `workflow_dispatch` run adopts the workflow
+    # file from whichever ref it is dispatched against, so it is pinned to the
+    # default branch.
     if: >-
       github.event_name == 'schedule'
-      || github.event_name == 'workflow_dispatch'
-      || (github.event_name == 'pull_request'
+      || (github.event_name == 'workflow_dispatch'
+          && github.ref_name == github.event.repository.default_branch)
+      || (github.event_name == 'pull_request_review'
           && github.event.pull_request.head.repo.full_name == github.repository)
       || (github.event_name == 'issue_comment'
           && github.event.issue.pull_request != null
           && github.event.comment.user.login ==
              (vars.FULLSEND_REVIEWER || 'fullsend-ai-review[bot]'))
+    concurrency:
+      group: >-
+        fullsend-verdict-${{
+          github.event.pull_request.number || github.event.issue.number
+          || inputs.pr || 'sweep'
+        }}
+      cancel-in-progress: ${{ github.event_name != 'schedule' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -89,6 +103,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT_NAME: ${{ github.event_name }}
           # Empty for the sweep, which walks every open pull request instead.
           PR: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
           FULLSEND_REVIEWER: ${{ vars.FULLSEND_REVIEWER }}
@@ -123,8 +138,25 @@ jobs:
               | jq -e --arg want "$want" 'any(.[][]; .name == $want)' >/dev/null
           }
 
+          # The commit status API accepts at most 1000 statuses per commit and
+          # context, and the sweep would otherwise mint 72 a day per head on an
+          # idle PR. Re-posting an identical state and description is pointless,
+          # so skip it and leave the existing target_url in place.
+          status_unchanged() {
+            local sha="$1" state="$2" desc="$3" current
+            current=$(gh api "repos/$REPO/commits/$sha/status" \
+              | jq -r --arg c "$CONTEXT" '
+                  [ .statuses[] | select(.context == $c) ] | first
+                  | if . == null then "" else "\(.state)|\(.description)" end')
+            [ "$current" = "$state|$desc" ]
+          }
+
           post_status() {
             local sha="$1" state="$2" desc="$3"
+            if status_unchanged "$sha" "$state" "$desc"; then
+              echo "unchanged: $state $CONTEXT on ${sha:0:12}"
+              return 0
+            fi
             jq -n --arg state "$state" --arg context "$CONTEXT" \
                   --arg description "$desc" --arg target_url "$RUN_URL" \
                 '{state: $state, context: $context, description: $description, target_url: $target_url}' \
@@ -134,21 +166,31 @@ jobs:
 
           evaluate() {
             local pr="$1"
-            local head short state=pending desc review=""
+            local head short now state=pending desc review=""
 
             head=$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha)
             short=${head:0:12}
             desc="Awaiting fullsend review of $short"
 
-            if has_label "$pr" "$READY_LABEL"; then
+            # Rejection wins when the signals conflict: two labels on one pull
+            # request should not read as an approval.
+            if has_label "$pr" "$REJECTED_LABEL"; then
+              state=failure
+              desc="fullsend rejected $short"
+            elif has_label "$pr" "$READY_LABEL"; then
               # The harness writes the label, the review and the comment a few
               # seconds apart, and whichever event arrives first can win. Re-read
               # the reviews on each attempt rather than filtering a cached copy.
-              for _ in 1 2 3 4 5 6; do
+              # The sweep is not racing a write in progress, so it reads once.
+              if [ "$EVENT_NAME" = schedule ]; then
                 review=$(review_state_at "$pr" "$head")
-                [ -n "$review" ] && break
-                sleep 10
-              done
+              else
+                for _ in 1 2 3 4 5 6; do
+                  review=$(review_state_at "$pr" "$head")
+                  [ -n "$review" ] && break
+                  sleep 10
+                done
+              fi
               case "$review" in
                 APPROVED)
                   state=success
@@ -160,12 +202,21 @@ jobs:
                   echo "::warning::$READY_LABEL is set on #$pr but $REVIEWER has no review of $short"
                   desc="$READY_LABEL without an approval on $short" ;;
               esac
-            elif has_label "$pr" "$REJECTED_LABEL"; then
-              state=failure
-              desc="fullsend rejected $short"
-            elif [ "$(review_state_at "$pr" "$head")" = CHANGES_REQUESTED ]; then
-              state=failure
-              desc="fullsend requested changes on $short"
+            else
+              review=$(review_state_at "$pr" "$head")
+              if [ "$review" = CHANGES_REQUESTED ]; then
+                state=failure
+                desc="fullsend requested changes on $short"
+              fi
+            fi
+
+            # A sweep can be overtaken by a push while it works through its list,
+            # and publishing a verdict on a head that has moved would only age a
+            # status on an abandoned commit. Leave it to the run for the new head.
+            now=$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha)
+            if [ "$now" != "$head" ]; then
+              echo "#$pr head moved from ${head:0:12} to ${now:0:12}; leaving it to the next run"
+              return 0
             fi
 
             echo "#$pr $head -> $state: $desc"
