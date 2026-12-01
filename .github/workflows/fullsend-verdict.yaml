@@ -1,0 +1,113 @@
+---
+# Publishes fullsend's verdict as a commit status on the PR's current head,
+# so a clean fullsend review can satisfy a required status check.
+#
+# Why a status: GitHub does not count a review submitted by a GitHub App
+# towards a ruleset's required_approving_review_count, so fullsend's APPROVE
+# is advisory. A commit status is not.
+#
+# Why `issues` and not `pull_request`: a `pull_request` run for a fork PR gets
+# a read-only GITHUB_TOKEN and could not post the status, and
+# `pull_request_target` is blocked by default on public repositories from
+# 2026-12-02 (fullsend ADR-0164). Label activity on a pull request is
+# delivered as an `issues` event, which runs in this repository's context.
+# See https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issues
+#
+# Why the verdict is derived and not read off the label: the label alone is a
+# token anyone with write access can paste onto a PR. The status asserts
+# something narrower and checkable — that fullsend approved *this commit*.
+name: fullsend verdict
+
+on:
+  issues:
+    types: [labeled, unlabeled]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number to re-evaluate
+        required: true
+
+permissions:
+  contents: read
+  statuses: write
+  pull-requests: read
+
+concurrency:
+  group: fullsend-verdict-${{ inputs.pr || github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  verdict:
+    # `issues` fires for issues too; only pull requests get a verdict.
+    if: inputs.pr != '' || github.event.issue.pull_request != null
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Publish fullsend/review status for the current head
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ inputs.pr || github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          CONTEXT="fullsend/review"
+          REVIEWER="fullsend-ai-review[bot]"
+
+          head=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
+          short=${head:0:12}
+
+          labels=$(gh api "repos/$REPO/issues/$PR/labels" --paginate --slurp \
+            | jq -r '.[][] | .name')
+          has_label() { grep -qxF "$1" <<<"$labels"; }
+
+          # State of fullsend's most recent review, but only if it was
+          # submitted against the head we are about to mark. A review of an
+          # older commit says nothing about this one.
+          reviews=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100" --paginate --slurp)
+          review_state_at() {
+            jq -r --arg sha "$1" --arg who "$REVIEWER" '
+              [ .[][] | select(.user.login == $who) ]
+              | sort_by(.submitted_at) | last
+              | if . == null or .commit_id != $sha then "" else .state end' <<<"$reviews"
+          }
+
+          state=pending
+          desc="Awaiting fullsend review of $short"
+
+          if has_label ready-for-merge; then
+            # post-review.sh applies the label after posting the review, so a
+            # slow read is possible; tolerate it rather than publishing a
+            # false pending on an approved head.
+            review=""
+            for _ in 1 2 3 4 5 6; do
+              review=$(review_state_at "$head")
+              [ -n "$review" ] && break
+              sleep 10
+            done
+            case "$review" in
+              APPROVED)
+                state=success
+                desc="fullsend approved $short" ;;
+              CHANGES_REQUESTED)
+                state=failure
+                desc="fullsend requested changes on $short" ;;
+              *)
+                desc="ready-for-merge without an approval on $short" ;;
+            esac
+          elif has_label rejected; then
+            state=failure
+            desc="fullsend rejected $short"
+          elif [ "$(review_state_at "$head")" = CHANGES_REQUESTED ]; then
+            state=failure
+            desc="fullsend requested changes on $short"
+          fi
+
+          echo "$CONTEXT -> $state on $head: $desc"
+
+          jq -n --arg state "$state" --arg context "$CONTEXT" \
+                --arg description "$desc" --arg target_url "$RUN_URL" \
+            '{state: $state, context: $context, description: $description, target_url: $target_url}' \
+          | gh api -X POST "repos/$REPO/statuses/$head" --input - \
+            --jq '"\(.state) \(.context) on \(.sha[0:12])"'
