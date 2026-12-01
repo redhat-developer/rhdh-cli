@@ -21,10 +21,6 @@ permissions:
   contents: read
   # The sticky comment below needs write access to pull request comments.
   pull-requests: write
-  # `wip: true` makes the action post a commit status, which needs this.
-  # Under pull_request_target the job inherited the repository default token
-  # (write-all), so this was implicitly granted and never declared.
-  statuses: write
 
 jobs:
   title:
@@ -58,13 +54,12 @@ jobs:
             doesn't start with an uppercase character.
           ignoreLabels: |
             ignore-semantic-pull-request
-          # For work-in-progress PRs you can typically use draft pull requests
-          # from GitHub. However, private repositories on the free plan don't have
-          # this option and therefore this action allows you to opt-in to using the
-          # special "[WIP]" prefix to indicate this state. This will avoid the
-          # validation of the PR title and the pull request checks remain pending.
-          # Note that a second check will be reported if this is enabled.
-          wip: true
+          # `wip: true` is deliberately not set. It makes the action POST a
+          # commit status on every run, even when the title is valid, and a
+          # fork or Dependabot pull request gets a read-only token that the
+          # permissions block cannot raise, so that POST would fail the check
+          # for an otherwise valid title. Draft pull requests cover the same
+          # case in this public repository.
 
       - uses: marocchino/sticky-pull-request-comment@52423e01640425a022ef5fd42c6fb5f633a02728 # v2
         # When the previous steps fails, the workflow would stop. By adding this
