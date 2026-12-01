@@ -1,113 +1,186 @@
 ---
-# Publishes fullsend's verdict as a commit status on the PR's current head,
-# so a clean fullsend review can satisfy a required status check.
+# Publishes fullsend's verdict as a commit status on the PR's current head, so a
+# clean fullsend review can satisfy a required status check.
 #
-# Why a status: GitHub does not count a review submitted by a GitHub App
-# towards a ruleset's required_approving_review_count, so fullsend's APPROVE
-# is advisory. A commit status is not.
+# Why a status: GitHub does not count a review submitted by a GitHub App towards
+# a ruleset's required_approving_review_count, so fullsend's APPROVE is advisory.
+# A commit status is not.
 #
-# Why `issues` and not `pull_request`: a `pull_request` run for a fork PR gets
-# a read-only GITHUB_TOKEN and could not post the status, and
-# `pull_request_target` is blocked by default on public repositories from
-# 2026-12-02 (fullsend ADR-0164). Label activity on a pull request is
-# delivered as an `issues` event, which runs in this repository's context.
-# See https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issues
+# Why these triggers. A `pull_request` run for a fork PR gets a read-only token
+# and could not post a status, and `pull_request_target` is blocked by default on
+# public repositories from 2026-12-02 (fullsend ADR-0164). An `issues` trigger
+# does not work either: despite the wording in GitHub's events reference, a label
+# changed on a pull request is not delivered as an `issues` event, which was
+# confirmed on a throwaway repository (an `issues` workflow fired for a plain
+# issue and not for a labelled PR). What is left:
+#
+#   issue_comment  fullsend rewrites its own status comment at the end of every
+#                  review round, and that runs here in the base repository's
+#                  context with a write token, whatever branch the PR came from.
+#   pull_request   label changes, which fullsend makes at the start and end of a
+#                  round. Same-repo only: a fork's run gets a read-only token.
+#   schedule       a sweep over open PRs, so a missed event, a dismissed review
+#                  or a status left over from an earlier head converges instead
+#                  of standing until someone notices.
 #
 # Why the verdict is derived and not read off the label: the label alone is a
 # token anyone with write access can paste onto a PR. The status asserts
-# something narrower and checkable — that fullsend approved *this commit*.
+# something narrower and checkable - that fullsend approved *this commit*.
+#
+# What this does not do: the status is posted with the default `github.token`,
+# so its source is the GitHub Actions app, and a write-access user can post the
+# same context from a workflow of their own. A ruleset can only pin the source to
+# that app. Closing this needs a dedicated GitHub App with `statuses: write` as
+# the pinned source; see the follow-up noted on the pull request that added this.
 name: fullsend verdict
 
 on:
-  issues:
+  issue_comment:
+    types: [created, edited]
+  pull_request:
     types: [labeled, unlabeled]
+  schedule:
+    # Sweep for statuses no event is going to correct.
+    - cron: '*/20 * * * *'
   workflow_dispatch:
     inputs:
       pr:
         description: Pull request number to re-evaluate
+        type: string
         required: true
 
-permissions:
-  contents: read
-  statuses: write
-  pull-requests: read
+permissions: {}
 
 concurrency:
-  group: fullsend-verdict-${{ inputs.pr || github.event.issue.number }}
-  cancel-in-progress: true
+  group: >-
+    fullsend-verdict-${{
+      github.event.pull_request.number || github.event.issue.number
+      || inputs.pr || 'sweep'
+    }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 jobs:
   verdict:
-    # `issues` fires for issues too; only pull requests get a verdict.
-    if: inputs.pr != '' || github.event.issue.pull_request != null
+    name: Publish fullsend verdict
+    # An `issue_comment` run only matters when fullsend wrote the comment; the
+    # workflow's own status has no bearing on anything else. A `pull_request`
+    # run from a fork cannot write a status, and fullsend's comment edit covers
+    # that case.
+    if: >-
+      github.event_name == 'schedule'
+      || github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'pull_request'
+          && github.event.pull_request.head.repo.full_name == github.repository)
+      || (github.event_name == 'issue_comment'
+          && github.event.issue.pull_request != null
+          && github.event.comment.user.login ==
+             (vars.FULLSEND_REVIEWER || 'fullsend-ai-review[bot]'))
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      statuses: write
     steps:
-      - name: Publish fullsend/review status for the current head
+      - name: Publish fullsend/review status
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR: ${{ inputs.pr || github.event.issue.number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # Empty for the sweep, which walks every open pull request instead.
+          PR: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+          FULLSEND_REVIEWER: ${{ vars.FULLSEND_REVIEWER }}
+          FULLSEND_READY_LABEL: ${{ vars.FULLSEND_READY_LABEL }}
+          FULLSEND_REJECTED_LABEL: ${{ vars.FULLSEND_REJECTED_LABEL }}
         run: |
           set -euo pipefail
 
+          # The names below come from the fullsend harness. A repository variable
+          # overrides each one, so a rename upstream is a settings change rather
+          # than a permanent `pending` on every pull request.
           CONTEXT="fullsend/review"
-          REVIEWER="fullsend-ai-review[bot]"
+          REVIEWER="${FULLSEND_REVIEWER:-fullsend-ai-review[bot]}"
+          READY_LABEL="${FULLSEND_READY_LABEL:-ready-for-merge}"
+          REJECTED_LABEL="${FULLSEND_REJECTED_LABEL:-rejected}"
 
-          head=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
-          short=${head:0:12}
-
-          labels=$(gh api "repos/$REPO/issues/$PR/labels" --paginate --slurp \
-            | jq -r '.[][] | .name')
-          has_label() { grep -qxF "$1" <<<"$labels"; }
-
-          # State of fullsend's most recent review, but only if it was
-          # submitted against the head we are about to mark. A review of an
-          # older commit says nothing about this one.
-          reviews=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100" --paginate --slurp)
+          # State of the newest review by the reviewer bot against a specific
+          # commit, or empty when the bot has not reviewed that commit. A review
+          # of an older commit says nothing about this one.
           review_state_at() {
-            jq -r --arg sha "$1" --arg who "$REVIEWER" '
-              [ .[][] | select(.user.login == $who) ]
-              | sort_by(.submitted_at) | last
-              | if . == null or .commit_id != $sha then "" else .state end' <<<"$reviews"
+            local pr="$1" sha="$2"
+            gh api "repos/$REPO/pulls/$pr/reviews?per_page=100" --paginate --slurp \
+              | jq -r --arg sha "$sha" --arg who "$REVIEWER" '
+                  [ .[][] | select(.user.login == $who) ]
+                  | sort_by(.submitted_at) | last
+                  | if . == null or .commit_id != $sha then "" else .state end'
           }
 
-          state=pending
-          desc="Awaiting fullsend review of $short"
+          has_label() {
+            local pr="$1" want="$2"
+            gh api "repos/$REPO/issues/$pr/labels" --paginate --slurp \
+              | jq -e --arg want "$want" 'any(.[][]; .name == $want)' >/dev/null
+          }
 
-          if has_label ready-for-merge; then
-            # post-review.sh applies the label after posting the review, so a
-            # slow read is possible; tolerate it rather than publishing a
-            # false pending on an approved head.
-            review=""
-            for _ in 1 2 3 4 5 6; do
-              review=$(review_state_at "$head")
-              [ -n "$review" ] && break
-              sleep 10
-            done
-            case "$review" in
-              APPROVED)
-                state=success
-                desc="fullsend approved $short" ;;
-              CHANGES_REQUESTED)
-                state=failure
-                desc="fullsend requested changes on $short" ;;
-              *)
-                desc="ready-for-merge without an approval on $short" ;;
-            esac
-          elif has_label rejected; then
-            state=failure
-            desc="fullsend rejected $short"
-          elif [ "$(review_state_at "$head")" = CHANGES_REQUESTED ]; then
-            state=failure
-            desc="fullsend requested changes on $short"
+          post_status() {
+            local sha="$1" state="$2" desc="$3"
+            jq -n --arg state "$state" --arg context "$CONTEXT" \
+                  --arg description "$desc" --arg target_url "$RUN_URL" \
+                '{state: $state, context: $context, description: $description, target_url: $target_url}' \
+              | gh api -X POST "repos/$REPO/statuses/$sha" --input - \
+                  --jq '"\(.state) \(.context) on \(.sha[0:12])"'
+          }
+
+          evaluate() {
+            local pr="$1"
+            local head short state=pending desc review=""
+
+            head=$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha)
+            short=${head:0:12}
+            desc="Awaiting fullsend review of $short"
+
+            if has_label "$pr" "$READY_LABEL"; then
+              # The harness writes the label, the review and the comment a few
+              # seconds apart, and whichever event arrives first can win. Re-read
+              # the reviews on each attempt rather than filtering a cached copy.
+              for _ in 1 2 3 4 5 6; do
+                review=$(review_state_at "$pr" "$head")
+                [ -n "$review" ] && break
+                sleep 10
+              done
+              case "$review" in
+                APPROVED)
+                  state=success
+                  desc="fullsend approved $short" ;;
+                CHANGES_REQUESTED)
+                  state=failure
+                  desc="fullsend requested changes on $short" ;;
+                *)
+                  echo "::warning::$READY_LABEL is set on #$pr but $REVIEWER has no review of $short"
+                  desc="$READY_LABEL without an approval on $short" ;;
+              esac
+            elif has_label "$pr" "$REJECTED_LABEL"; then
+              state=failure
+              desc="fullsend rejected $short"
+            elif [ "$(review_state_at "$pr" "$head")" = CHANGES_REQUESTED ]; then
+              state=failure
+              desc="fullsend requested changes on $short"
+            fi
+
+            echo "#$pr $head -> $state: $desc"
+            post_status "$head" "$state" "$desc"
+          }
+
+          if [ -n "${PR:-}" ]; then
+            [[ "$PR" =~ ^[1-9][0-9]*$ ]] || { echo "::error::not a pull request number: $PR"; exit 1; }
+            evaluate "$PR"
+          else
+            # Drafts are not mergeable, so they are left alone until they are
+            # marked ready, which the sweep picks up on a later run.
+            gh api "repos/$REPO/pulls?state=open&per_page=100" --paginate --slurp \
+              | jq -r '.[][] | select(.draft | not) | .number' \
+              | while read -r n; do
+                  evaluate "$n" || echo "::warning::could not evaluate #$n"
+                done
           fi
-
-          echo "$CONTEXT -> $state on $head: $desc"
-
-          jq -n --arg state "$state" --arg context "$CONTEXT" \
-                --arg description "$desc" --arg target_url "$RUN_URL" \
-            '{state: $state, context: $context, description: $description, target_url: $target_url}' \
-          | gh api -X POST "repos/$REPO/statuses/$head" --input - \
-            --jq '"\(.state) \(.context) on \(.sha[0:12])"'
