@@ -40,7 +40,11 @@ export const RHDH_COMPATIBILITY_MATRIX: Record<string, string> = {
 };
 
 /**
- * Default stable RHDH GA release version
+ * RHDH release this CLI line targets, and the default for `latest`/`stable`,
+ * empty input and the no-`backstage.json` fallback. It is the newest release
+ * this CLI's minor version matches, which is not necessarily the newest GA
+ * release: `rhdh-cli` 2.2.x ships for RHDH 2.2 before that release is GA, and
+ * users on an older RHDH release install the matching CLI minor instead.
  */
 export const DEFAULT_RHDH_VERSION = '2.2.0';
 

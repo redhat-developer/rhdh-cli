@@ -9,6 +9,12 @@ describe('getRhdhProfile', () => {
   it('falls back from an unlisted patch to its minor-line baseline', () => {
     expect(getRhdhProfile('2.2.1')).toEqual(getRhdhProfile('2.2.0'));
   });
+
+  it('points at the matching CLI minor when the target release has no profile', () => {
+    expect(() => getRhdhProfile('2.1.0')).toThrow(
+      'use the rhdh-cli version whose major.minor matches it',
+    );
+  });
 });
 
 describe('resolveRhdhProfile', () => {

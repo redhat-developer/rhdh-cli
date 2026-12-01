@@ -141,11 +141,11 @@ export function getRhdhProfile(rhdhVersion: string): RhdhProfile {
   // A patch profile is opt-in; unlisted patches use their minor-line baseline.
   const profileName = rhdhProfiles[rhdhVersion] ? rhdhVersion : baseline;
   if (!rhdhProfiles[profileName]) {
+    const supportedMinors = Object.keys(rhdhProfiles)
+      .filter(version => version.endsWith('.0'))
+      .map(version => version.split('.').slice(0, 2).join('.'));
     throw new Error(
-      `Plugin creation supports RHDH ${Object.keys(rhdhProfiles)
-        .filter(version => version.endsWith('.0'))
-        .map(version => version.split('.').slice(0, 2).join('.'))
-        .join(', ')} only.`,
+      `Plugin creation supports RHDH ${supportedMinors.join(', ')} only: the scaffolded dependency set is pinned to the RHDH release this rhdh-cli version targets. To scaffold a plugin for another RHDH release, use the rhdh-cli version whose major.minor matches it.`,
     );
   }
   return resolveRhdhProfile(rhdhProfiles, profileName);
