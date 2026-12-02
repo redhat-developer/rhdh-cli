@@ -232,11 +232,12 @@ export async function extractGithubMainArchive(
   const extractRoot = path.join(tmpDir, extractedDirName);
   log(`${logLabel}: extracting to ${extractRoot}`);
   fs.mkdirSync(extractRoot, { recursive: true });
-  tar.x({
+  // tar v8 dropped the `sync` option on the async commands: x() always returns
+  // a Promise, so it must be awaited or callers run against a half-extracted tree.
+  await tar.x({
     file: archivePath,
     cwd: extractRoot,
     strip: 1,
-    sync: true,
     preservePaths: false,
     filter: isSafeArchiveExtractEntry,
   });
