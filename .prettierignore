@@ -6,3 +6,9 @@ coverage
 .eslintrc.js
 .yarn
 templates/plugin-new
+
+# fullsend scaffold files and the managed configuration. `fullsend repos
+# install` owns their formatting, so prettier does not reformat them.
+.fullsend
+.github/workflows/fullsend.yaml
+.github/workflows/prioritize.yml

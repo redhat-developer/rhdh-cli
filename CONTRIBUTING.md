@@ -189,6 +189,14 @@ To update `@backstage/*` dependencies to a new Backstage release:
 
 5. Update `RHDH_COMPATIBILITY_MATRIX` in `src/lib/rhdhVersion.ts` with the new RHDH-to-Backstage mapping before releasing the corresponding CLI version.
 
+### Automated Dependency Updates
+
+`.github/dependabot.yml` asks Dependabot for grouped security updates only. Version updates are off, because a routine bump would move `@backstage/*` packages out of step with the Backstage release this CLI targets.
+
+`@backstage/*` is also excluded from security updates, so no pull request appears for an advisory in those packages. Treat the Dependabot alert in the Security tab as the signal, then fix it through "Bumping Backstage Dependencies" above: an advisory that affects the pinned release is resolved by moving the whole release, not by replacing one package.
+
+The `fullsend-ai/fullsend` workflow pins are excluded too. Update those with `fullsend repos install`, which moves the reusable workflows, `.fullsend/config.yaml` and the review harness together.
+
 ## Reporting Issues
 
-Report bugs and feature requests through the [Red Hat Developer Hub Jira project (RHIDP)](https://issues.redhat.com/projects/RHIDP/summary).
+Report bugs in the [Red Hat Developer Hub Bugs Jira project (RHDHBUGS)](https://redhat.atlassian.net/projects/RHDHBUGS/summary).

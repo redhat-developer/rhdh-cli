@@ -217,4 +217,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the versioning strategy, changelog di
 
 ## Reporting Issues
 
-If you encounter any bugs or have feature requests, please report them through our Jira Project [Red Hat Developer Hub (RHIDP)](https://issues.redhat.com/projects/RHIDP/summary)
+If you find a bug in rhdh-cli, please report it in the [Red Hat Developer Hub Bugs Jira project (RHDHBUGS)](https://redhat.atlassian.net/projects/RHDHBUGS/summary).

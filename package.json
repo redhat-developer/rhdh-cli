@@ -59,7 +59,7 @@
     "chokidar": "^5.0.0",
     "codeowners": "^5.1.1",
     "commander": "^9.1.0",
-    "esbuild": "~0.27.0",
+    "esbuild": "~0.28.1",
     "eslint": "8.57.1",
     "eslint-config-prettier": "^9.0.0",
     "fs-extra": "^11.2.0",
@@ -148,5 +148,5 @@
       "prettier --write"
     ]
   },
-  "packageManager": "yarn@4.18.1"
+  "packageManager": "yarn@4.19.0"
 }

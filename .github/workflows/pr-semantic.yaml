@@ -1,7 +1,15 @@
 name: PR Semantic
 
+# pull_request, not pull_request_target: GitHub blocks pull_request_target by
+# default in public repositories from 2026-12-02. This workflow only reads the
+# pull request title, and never checks out or runs pull request code, so the
+# safer event costs nothing here.
+#
+# The sticky comment needs a write token, which fork and Dependabot pull
+# requests do not get, so that step is skipped for them. The check itself still
+# runs and reports the title error for every pull request.
 on:
-  pull_request_target:
+  pull_request:
     types:
       - opened
       - edited
@@ -9,12 +17,17 @@ on:
       - labeled
       - unlabeled
 
+permissions:
+  contents: read
+  # The sticky comment below needs write access to pull request comments.
+  pull-requests: write
+
 jobs:
   title:
     name: Conventional Commits
     runs-on: ubuntu-latest
     steps:
-      - uses: amannn/action-semantic-pull-request@0723387faaf9b38adef4775cd42cfd5155ed6017 # v5
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
         id: lint_pr_title
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -41,18 +54,23 @@ jobs:
             doesn't start with an uppercase character.
           ignoreLabels: |
             ignore-semantic-pull-request
-          # For work-in-progress PRs you can typically use draft pull requests
-          # from GitHub. However, private repositories on the free plan don't have
-          # this option and therefore this action allows you to opt-in to using the
-          # special "[WIP]" prefix to indicate this state. This will avoid the
-          # validation of the PR title and the pull request checks remain pending.
-          # Note that a second check will be reported if this is enabled.
-          wip: true
+          # `wip: true` is deliberately not set. It makes the action POST a
+          # commit status on every run, even when the title is valid, and a
+          # fork or Dependabot pull request gets a read-only token that the
+          # permissions block cannot raise, so that POST would fail the check
+          # for an otherwise valid title. Draft pull requests cover the same
+          # case in this public repository.
 
-      - uses: marocchino/sticky-pull-request-comment@52423e01640425a022ef5fd42c6fb5f633a02728 # v2
+      - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         # When the previous steps fails, the workflow would stop. By adding this
         # condition you can continue the execution with the populated error message.
-        if: always() && (steps.lint_pr_title.outputs.error_message != null)
+        # Skipped for fork and Dependabot pull requests: their token is read-only,
+        # so the comment cannot be posted.
+        if: >-
+          always()
+          && steps.lint_pr_title.outputs.error_message != null
+          && github.event.pull_request.head.repo.full_name == github.repository
+          && github.actor != 'dependabot[bot]'
         with:
           header: pr-title-lint-error
           message: |
@@ -67,8 +85,11 @@ jobs:
             ```
 
       # Delete a previous comment when the issue has been resolved
-      - if: ${{ steps.lint_pr_title.outputs.error_message == null }}
-        uses: marocchino/sticky-pull-request-comment@52423e01640425a022ef5fd42c6fb5f633a02728 # v2
+      - if: >-
+          steps.lint_pr_title.outputs.error_message == null
+          && github.event.pull_request.head.repo.full_name == github.repository
+          && github.actor != 'dependabot[bot]'
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           header: pr-title-lint-error
           delete: true
