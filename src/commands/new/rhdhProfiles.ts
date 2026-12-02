@@ -17,50 +17,39 @@ export interface RhdhProfileDefinition extends Partial<RhdhProfile> {
 }
 
 export const rhdhProfiles: Record<string, RhdhProfileDefinition> = {
-  '2.1.0': {
+  '2.2.0': {
     // The upstream templates are coupled to this Backstage release line.
-    templatePackageVersion: '0.1.6',
-    packageManager: 'yarn@4.17.1',
+    templatePackageVersion: '0.1.9',
+    packageManager: 'yarn@4.18.1',
     devDependencies: {
-      '@backstage/cli-defaults': '0.1.5',
-      // The CLI's Jest peer accepts v29; matching its environment avoids peer warnings.
-      jest: '^29.7.0',
-      'jest-environment-jsdom': '^29.7.0',
-      '@types/jest': '^29.5.14',
-      typescript: '5.4.5',
+      '@backstage/cli-defaults': '0.1.8',
+      // Backstage 1.57 runs Jest 30, which the CLI selects a jsdom environment
+      // for through @backstage/cli-module-test-jest. That environment is
+      // resolved while building any project's Jest config, including backend
+      // and module projects that run their tests on the Node environment, so
+      // both packages belong in the base profile rather than the frontend
+      // role overlay.
+      jest: '^30.5.0',
+      '@types/jest': '^30.0.0',
+      '@jest/environment-jsdom-abstract': '^30.5.0',
+      jsdom: '^27.1.0',
+      typescript: '~5.9.0',
     },
     resolutions: {
       // Direct Backstage dependencies are pinned from the release manifest;
       // transitives follow the ranges published by upstream packages.
-      // Newer express type packages are incompatible with the RHDH 2.1 toolchain.
+      // Newer express type packages are incompatible with the RHDH toolchain.
       '@types/express': '4.17.21',
-      // Pin cli-defaults to prevent transitive resolution of 0.1.6+ which pulls in
-      // cli-module-package-manager-yarn with broken internal yarn patches.
-      '@backstage/cli-defaults': '0.1.5',
     },
     // Keep frontend development dependencies out of backend and module projects.
     templateRoleOverlays: {
       'frontend-plugin': {
         devDependencies: {
-          // frontend-test-utils requires Testing Library v16 or later.
-          '@testing-library/react': '^16.0.0',
           '@types/react': '^18.0.0',
           '@types/react-dom': '^18.0.0',
           // frontend-dev-utils declares these as peers for the standalone dev app.
           'react-dom': '^18.0.0',
           'react-router-dom': '^6.30.2',
-          // The @backstage/cli-module-new 0.1.6 frontend-plugin template (Backstage
-          // 1.54.6) pins msw@1.0.0. MSW v1's setupServer() only intercepts the
-          // Node http/https modules and XHR; it does not intercept native Node.js
-          // fetch (globalThis.fetch), which Backstage's fetchApiRef uses in tests
-          // via @backstage/frontend-test-utils. This makes the generated
-          // TodoPage.test.tsx hang on findByText() on Node 18+. The fix
-          // (msw@^2 + the http/HttpResponse API) shipped upstream in
-          // @backstage/cli-module-new 0.1.7 (Backstage 1.55.0). Until RHDH
-          // targets that release, we pin msw@^2 here and supply a patched
-          // TodoPage.test.tsx.hbs via the RHDH template overlay in
-          // templates/plugin-new/frontend-plugin/.
-          msw: '^2',
         },
       },
     },
@@ -152,11 +141,11 @@ export function getRhdhProfile(rhdhVersion: string): RhdhProfile {
   // A patch profile is opt-in; unlisted patches use their minor-line baseline.
   const profileName = rhdhProfiles[rhdhVersion] ? rhdhVersion : baseline;
   if (!rhdhProfiles[profileName]) {
+    const supportedMinors = Object.keys(rhdhProfiles)
+      .filter(version => version.endsWith('.0'))
+      .map(version => version.split('.').slice(0, 2).join('.'));
     throw new Error(
-      `Plugin creation supports RHDH ${Object.keys(rhdhProfiles)
-        .filter(version => version.endsWith('.0'))
-        .map(version => version.split('.').slice(0, 2).join('.'))
-        .join(', ')} only.`,
+      `Plugin creation supports RHDH ${supportedMinors.join(', ')} only: the scaffolded dependency set is pinned to the RHDH release this rhdh-cli version targets. To scaffold a plugin for another RHDH release, use the rhdh-cli version whose major.minor matches it.`,
     );
   }
   return resolveRhdhProfile(rhdhProfiles, profileName);

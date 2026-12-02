@@ -26,6 +26,7 @@ import {
  * Used for offline operations and as a fallback when remote metadata lookup is unavailable.
  */
 export const RHDH_COMPATIBILITY_MATRIX: Record<string, string> = {
+  '2.2.0': '1.57.1',
   '2.1.0': '1.54.6',
   '2.0.4': '1.52.0',
   '2.0.0': '1.52.0',
@@ -34,14 +35,18 @@ export const RHDH_COMPATIBILITY_MATRIX: Record<string, string> = {
   '1.8.0': '1.42.5',
   '1.7.0': '1.39.1',
   '1.6.0': '1.36.1',
-  main: '1.54.6',
-  next: '1.54.6',
+  main: '1.57.1',
+  next: '1.57.1',
 };
 
 /**
- * Default stable RHDH GA release version
+ * RHDH release this CLI line targets, and the default for `latest`/`stable`,
+ * empty input and the no-`backstage.json` fallback. It is the newest release
+ * this CLI's minor version matches, which is not necessarily the newest GA
+ * release: `rhdh-cli` 2.2.x ships for RHDH 2.2 before that release is GA, and
+ * users on an older RHDH release install the matching CLI minor instead.
  */
-export const DEFAULT_RHDH_VERSION = '2.1.0';
+export const DEFAULT_RHDH_VERSION = '2.2.0';
 
 export type RhdhVersionSource = 'remote' | 'matrix' | 'explicit';
 
