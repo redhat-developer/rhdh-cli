@@ -2,10 +2,10 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: red-hat-developer-hub-cli
-  title: '@red-hat-developer-hub/cli'
-  description: This package provides a CLI for developing RHDH plugins and apps.
+  title: RHDH CLI
+  description: Command-line client for RHDH and for developing plugins and apps.
   annotations:
-    backstage.io/source-location: url:https://github.com/redhat-developer/rhdh-cli
+    backstage.io/source-location: url:https://github.com/redhat-developer/rhdh-cli/
     backstage.io/view-url: https://github.com/redhat-developer/rhdh-cli/blob/main/catalog-info.yaml
     backstage.io/edit-url: https://github.com/redhat-developer/rhdh-cli/edit/main/catalog-info.yaml
     github.com/project-slug: redhat-developer/rhdh-cli
@@ -19,9 +19,12 @@ metadata:
       title: GitHub Source
       icon: source
       type: source
+    - url: https://github.com/redhat-developer/rhdh-local
+      title: RHDH Local setup
+      icon: docs
 spec:
   type: backstage-cli
   lifecycle: experimental
-  owner: rhdh-team
+  owner: group:default/rhdh-team
   system: rhdh
   subcomponentOf: rhdh
