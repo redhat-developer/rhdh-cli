@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **`plugin dev` and `plugin package`:** Generated dynamic-plugin entries now use `enabled: true` instead of the deprecated `disabled: false`. Documentation examples use `enabled` as well ([RHIDP-17293](https://redhat.atlassian.net/browse/RHIDP-17293)).
 
+### Fixed
+
+- **`plugin export`:** Pinned `@backstage/cli-node` 0.3.3 → 0.3.6 and deduped the lockfile so `@backstage/cli-module-build`'s feature detection also resolves 0.3.6. Older cli-node copies do not know `@backstage/FrontendFeatureLoader`, so plugins whose root export is a feature loader (e.g. `@red-hat-developer-hub/backstage-plugin-app-defaults`) silently lost their `"."` entry in `backstage.features`, and the emitted map differed between flat `npx` and deduped workspace installs — breaking `sync-midstream`'s `assert_locked_deps_stable` ([RHIDP-19884](https://redhat.atlassian.net/browse/RHIDP-19884), [#290](https://github.com/redhat-developer/rhdh-cli/pull/290)).
+
 ### Removed
 
 - **`plugin export`:** Backend plugins and modules no longer ship the legacy `dist/configSchema.json` copy. Exports write only `dist/.config-schema.json` and remove a stale legacy copy when re-exporting without `--clean`, matching the RHDH schema loader ([RHIDP-17026](https://redhat.atlassian.net/browse/RHIDP-17026)).
