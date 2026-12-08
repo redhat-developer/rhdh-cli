@@ -4,21 +4,21 @@ All notable changes to `@red-hat-developer-hub/cli` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The major and minor version are synchronized with the corresponding RHDH release (see [Versioning Strategy](README.md#versioning-strategy)).
 
-## [Unreleased]
+## 2026-12-08
 
 ### Added
 
 - **`plugin package`:** Container images now carry an `io.backstage.bundle-cli` OCI annotation with the CLI that built them (e.g. `@red-hat-developer-hub/cli@2.2.1`), alongside the existing `io.backstage.dynamic-packages` annotation. This makes it possible to trace which `rhdh-cli` release produced a given plugin image.
+
+### Fixed
+
+- **`plugin export`:** Pinned `@backstage/cli-node` 0.3.3 → 0.3.6 and deduped the lockfile so `@backstage/cli-module-build`'s feature detection also resolves 0.3.6. Older cli-node copies do not know `@backstage/FrontendFeatureLoader`, so plugins whose root export is a feature loader (e.g. `@red-hat-developer-hub/backstage-plugin-app-defaults`) silently lost their `"."` entry in `backstage.features`, and the emitted map differed between flat `npx` and deduped workspace installs — breaking `sync-midstream`'s `assert_locked_deps_stable` ([RHIDP-19884](https://redhat.atlassian.net/browse/RHIDP-19884), [#290](https://github.com/redhat-developer/rhdh-cli/pull/290)).
 
 ## 2.1.2 - 2026-09-29
 
 ### Changed
 
 - **`plugin dev` and `plugin package`:** Generated dynamic-plugin entries now use `enabled: true` instead of the deprecated `disabled: false`. Documentation examples use `enabled` as well ([RHIDP-17293](https://redhat.atlassian.net/browse/RHIDP-17293)).
-
-### Fixed
-
-- **`plugin export`:** Pinned `@backstage/cli-node` 0.3.3 → 0.3.6 and deduped the lockfile so `@backstage/cli-module-build`'s feature detection also resolves 0.3.6. Older cli-node copies do not know `@backstage/FrontendFeatureLoader`, so plugins whose root export is a feature loader (e.g. `@red-hat-developer-hub/backstage-plugin-app-defaults`) silently lost their `"."` entry in `backstage.features`, and the emitted map differed between flat `npx` and deduped workspace installs — breaking `sync-midstream`'s `assert_locked_deps_stable` ([RHIDP-19884](https://redhat.atlassian.net/browse/RHIDP-19884), [#290](https://github.com/redhat-developer/rhdh-cli/pull/290)).
 
 ### Removed
 
