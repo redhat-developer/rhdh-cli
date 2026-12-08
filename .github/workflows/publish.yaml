@@ -4,16 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       branch:
-        description: 'Branch to publish from'
+        description: 'Branch to publish from: main or a release-x.y branch that is not End of life per the Red Hat Product Life Cycles API (https://access.redhat.com/support/policy/updates/developerhub). The run fails on any other branch.'
         required: true
         default: 'main'
-        type: choice
-        options:
-          - main
-          - release-2.1
-          - release-1.10
-          - release-1.9
-          - release-1.8
+        type: string
 
 jobs:
   publish:
@@ -23,6 +17,27 @@ jobs:
       contents: read
       id-token: write
     steps:
+      # Supported release branches from the shared RHDH lifecycle helper
+      # (RHIDP-19630). It drops versions whose last support phase has ended per
+      # the Red Hat Product Life Cycles API and keeps versions the API does not
+      # list yet (a brand-new release must stay publishable).
+      - name: Read supported release branches
+        id: lifecycle
+        uses: redhat-developer/rhdh/.github/actions/lifecycle@7bd94c823b3c54608c2dd19b546d4852bdbcefa1 # main
+        with:
+          command: active-branches
+          repository-url: ${{ github.server_url }}/${{ github.repository }}
+
+      - name: Validate branch
+        env:
+          BRANCH: ${{ inputs.branch }}
+          ACTIVE_BRANCHES: ${{ steps.lifecycle.outputs.result }}
+        run: |
+          if [[ "${BRANCH}" != "main" ]] && ! tr ' ' '\n' <<<"${ACTIVE_BRANCHES}" | grep -qx "${BRANCH}"; then
+            echo "::error::'${BRANCH}' is not main and not an active release branch. Active branches: ${ACTIVE_BRANCHES}" >&2
+            exit 1
+          fi
+
       - name: Checkout Repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,18 +59,14 @@ jobs:
 
       - name: Detect latest GA branch
         id: detect-ga
+        env:
+          ACTIVE_BRANCHES: ${{ steps.lifecycle.outputs.result }}
         run: |
-          # Auto-detect the latest GA release branch:
-          # 1. git ls-remote lists all remote release-* branches without cloning history
-          # 2. sed strips everything up to "release-", leaving just the version (e.g., "1.10")
-          # 3. sort -t. splits on "." and sorts each field numerically (-n), so
-          #    1.9 < 1.10 < 1.11 < 2.1 (lexicographic sort would wrongly put 1.10 before 1.9)
-          # 4. tail -1 picks the highest version
-          LATEST_GA=$(git ls-remote --heads origin 'refs/heads/release-*' \
-            | sed 's|.*refs/heads/release-||' \
-            | sort -t. -k1,1n -k2,2n \
-            | tail -1)
-          echo "branch=release-${LATEST_GA}" >> "$GITHUB_OUTPUT"
+          # The newest supported release branch: publishing from it tags the
+          # npm release as latest.
+          LATEST_GA=$(tr ' ' '\n' <<<"${ACTIVE_BRANCHES}" | grep '^release-' | tail -1)
+          echo "Latest GA branch: ${LATEST_GA:-none}"
+          echo "branch=${LATEST_GA}" >> "$GITHUB_OUTPUT"
 
       - name: Publish
         run: |
