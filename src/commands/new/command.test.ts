@@ -11,7 +11,6 @@ import {
 import { getRhdhProfile } from './rhdhProfiles';
 
 const frontendDevDependencies = {
-  '@testing-library/react': '^16.0.0',
   '@types/react': '^18.0.0',
   '@types/react-dom': '^18.0.0',
   'react-dom': '^18.0.0',
@@ -32,33 +31,33 @@ describe('createPluginProject', () => {
   beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'plugin-new-test-'));
     mockResolveRhdhVersion.mockResolvedValue({
-      rhdhVersion: '2.1.0',
-      backstageVersion: '1.54.6',
+      rhdhVersion: '2.2.0',
+      backstageVersion: '1.57.1',
       source: 'matrix',
       packages: new Map([
-        ['@backstage/backend-defaults', '0.12.5'],
-        ['@backstage/backend-plugin-api', '1.10.0'],
-        ['@backstage/backend-test-utils', '1.11.5'],
-        ['@backstage/catalog-client', '1.10.0'],
-        ['@backstage/catalog-model', '1.10.0'],
-        ['@backstage/cli', '0.36.5'],
-        ['@backstage/cli-common', '0.3.0'],
-        ['@backstage/cli-defaults', '0.1.5'],
-        ['@backstage/cli-module-build', '0.1.7'],
-        ['@backstage/cli-module-test-jest', '0.1.5'],
-        ['@backstage/cli-node', '0.3.4'],
-        ['@backstage/config', '1.3.8'],
-        ['@backstage/core-components', '0.17.0'],
-        ['@backstage/core-plugin-api', '1.12.7'],
-        ['@backstage/errors', '1.3.1'],
-        ['@backstage/frontend-defaults', '0.1.0'],
-        ['@backstage/frontend-dev-utils', '0.4.5'],
-        ['@backstage/frontend-plugin-api', '0.17.2'],
-        ['@backstage/frontend-test-utils', '0.2.0'],
-        ['@backstage/plugin-catalog-node', '2.2.4'],
-        ['@backstage/theme', '0.6.0'],
+        ['@backstage/backend-defaults', '0.19.0'],
+        ['@backstage/backend-plugin-api', '1.12.0'],
+        ['@backstage/backend-test-utils', '1.12.0'],
+        ['@backstage/catalog-client', '1.16.4'],
+        ['@backstage/catalog-model', '1.10.3'],
+        ['@backstage/cli', '0.36.8'],
+        ['@backstage/cli-common', '0.3.3'],
+        ['@backstage/cli-defaults', '0.1.8'],
+        ['@backstage/cli-module-build', '0.1.10'],
+        ['@backstage/cli-module-test-jest', '0.1.8'],
+        ['@backstage/cli-node', '0.3.6'],
+        ['@backstage/config', '1.3.11'],
+        ['@backstage/core-components', '0.18.16'],
+        ['@backstage/core-plugin-api', '1.13.0'],
+        ['@backstage/errors', '1.4.0'],
+        ['@backstage/frontend-defaults', '0.5.8'],
+        ['@backstage/frontend-dev-utils', '1.0.0'],
+        ['@backstage/frontend-plugin-api', '1.0.0'],
+        ['@backstage/frontend-test-utils', '1.0.0'],
+        ['@backstage/plugin-catalog-node', '3.0.0'],
+        ['@backstage/theme', '0.7.4'],
         ['@backstage/types', '1.2.2'],
-        ['@backstage/ui', '0.10.0'],
+        ['@backstage/ui', '0.20.0'],
       ]),
     });
   });
@@ -91,15 +90,15 @@ describe('createPluginProject', () => {
         name: 'example-plugin',
         type,
         output,
-        rhdhVersion: '2.1.0',
+        rhdhVersion: '2.2.0',
       });
 
       expect(result).toEqual({
         outputDir: output,
-        rhdhVersion: '2.1.0',
-        backstageVersion: '1.54.6',
+        rhdhVersion: '2.2.0',
+        backstageVersion: '1.57.1',
       });
-      expect(mockResolveRhdhVersion).toHaveBeenCalledWith('2.1.0', {
+      expect(mockResolveRhdhVersion).toHaveBeenCalledWith('2.2.0', {
         manifestFile: undefined,
       });
       expect(
@@ -110,26 +109,25 @@ describe('createPluginProject', () => {
       expect(packageJson.backstage.pluginPackages).toEqual(
         type === 'catalog-processor-module' ? undefined : [packageJson.name],
       );
-      expect(packageJson.devDependencies['@backstage/cli']).toBe('0.36.5');
+      expect(packageJson.devDependencies['@backstage/cli']).toBe('0.36.8');
       expect(packageJson.devDependencies).not.toHaveProperty(
         '@red-hat-developer-hub/cli',
       );
       expect(packageJson.files).toEqual(['dist']);
       expect(packageJson.scripts.start).toBe('backstage-cli package start');
-      expect(packageJson.packageManager).toBe('yarn@4.17.1');
-      expect(packageJson.devDependencies['@types/jest']).toBe('^29.5.14');
-      expect(packageJson.devDependencies.jest).toBe('^29.7.0');
-      expect(packageJson.devDependencies['jest-environment-jsdom']).toBe(
-        '^29.7.0',
-      );
+      expect(packageJson.packageManager).toBe('yarn@4.18.1');
+      expect(packageJson.devDependencies['@types/jest']).toBe('^30.0.0');
+      expect(packageJson.devDependencies.jest).toBe('^30.5.0');
+      expect(
+        packageJson.devDependencies['@jest/environment-jsdom-abstract'],
+      ).toBe('^30.5.0');
+      expect(packageJson.devDependencies.jsdom).toBe('^27.1.0');
       expect(packageJson.devDependencies['@backstage/cli-defaults']).toBe(
-        '0.1.5',
+        '0.1.8',
       );
-      expect(packageJson.devDependencies.typescript).toBe('5.4.5');
+      expect(packageJson.devDependencies.typescript).toBe('~5.9.0');
       expect(packageJson.resolutions['@types/express']).toBe('4.17.21');
-      expect(packageJson.resolutions['@backstage/cli-defaults']).toBe('0.1.5');
       expect(Object.keys(packageJson.resolutions).sort()).toEqual([
-        '@backstage/cli-defaults',
         '@types/express',
       ]);
       expect(
@@ -150,7 +148,7 @@ describe('createPluginProject', () => {
       ).resolves.toContain('dist-dynamic');
       await expect(
         fs.readJson(path.join(output, 'backstage.json')),
-      ).resolves.toEqual({ version: '1.54.6' });
+      ).resolves.toEqual({ version: '1.57.1' });
       await expect(
         fs.readJson(path.join(output, 'tsconfig.json')),
       ).resolves.toEqual({
@@ -211,13 +209,13 @@ describe('createPluginProject', () => {
       name: 'example-plugin',
       template: 'frontend-plugin',
       output,
-      rhdhVersion: '2.1.0',
+      rhdhVersion: '2.2.0',
     });
 
     expect(result).toEqual({
       outputDir: output,
-      rhdhVersion: '2.1.0',
-      backstageVersion: '1.54.6',
+      rhdhVersion: '2.2.0',
+      backstageVersion: '1.57.1',
     });
     expect(
       await fs.readFile(path.join(output, 'src/plugin.tsx'), 'utf8'),
@@ -242,7 +240,7 @@ describe('createPluginProject', () => {
       name: 'example-plugin',
       type: 'frontend-plugin',
       output,
-      rhdhVersion: '2.1.0',
+      rhdhVersion: '2.2.0',
     });
 
     expect(result.outputDir).toBe(output);
@@ -271,7 +269,7 @@ describe('createPluginProject', () => {
       type: 'backend',
       template: 'backend-plugin',
       output,
-      rhdhVersion: '2.1.0',
+      rhdhVersion: '2.2.0',
     });
 
     expect(result.outputDir).toBe(output);
@@ -293,7 +291,7 @@ describe('createPluginProject', () => {
       type: 'catalog-processor-module',
       moduleId: 'my-module',
       output,
-      rhdhVersion: '2.1.0',
+      rhdhVersion: '2.2.0',
     });
 
     // processorClass = upperFirst(camelCase('my-module')) + 'Processor' = 'MyModuleProcessor'
@@ -305,7 +303,7 @@ describe('createPluginProject', () => {
     ).toContain('MyModuleProcessor');
   });
 
-  it('rejects RHDH versions other than 2.1', async () => {
+  it('rejects RHDH versions other than 2.2', async () => {
     mockResolveRhdhVersion.mockResolvedValueOnce({
       rhdhVersion: '2.0.4',
       backstageVersion: '1.52.0',
@@ -320,16 +318,17 @@ describe('createPluginProject', () => {
         output: path.join(tmpDir, 'unsupported'),
         rhdhVersion: '2.0.4',
       }),
-    ).rejects.toThrow('supports RHDH 2.1 only');
+    ).rejects.toThrow('supports RHDH 2.2 only');
   });
 
-  it('selects the RHDH 2.1 upstream-template profile', () => {
-    expect(getRhdhProfile('2.1.0')).toMatchObject({
-      templatePackageVersion: '0.1.6',
-      packageManager: 'yarn@4.17.1',
+  it('selects the RHDH 2.2 upstream-template profile', () => {
+    expect(getRhdhProfile('2.2.0')).toMatchObject({
+      templatePackageVersion: '0.1.9',
+      packageManager: 'yarn@4.18.1',
       devDependencies: {
-        '@backstage/cli-defaults': '0.1.5',
-        jest: '^29.7.0',
+        '@backstage/cli-defaults': '0.1.8',
+        jest: '^30.5.0',
+        typescript: '~5.9.0',
       },
       templateRoleOverlays: {
         'frontend-plugin': {
@@ -340,7 +339,7 @@ describe('createPluginProject', () => {
         },
       },
     });
-    expect(() => getRhdhProfile('2.0.4')).toThrow('supports RHDH 2.1 only');
+    expect(() => getRhdhProfile('2.0.4')).toThrow('supports RHDH 2.2 only');
   });
 
   it('rejects an invalid name before resolving a version', async () => {
@@ -403,8 +402,8 @@ describe('createPluginProject', () => {
     const output = path.join(tmpDir, 'existing-empty');
     await fs.ensureDir(output);
     mockResolveRhdhVersion.mockResolvedValueOnce({
-      rhdhVersion: '2.1.0',
-      backstageVersion: '1.54.6',
+      rhdhVersion: '2.2.0',
+      backstageVersion: '1.57.1',
       source: 'matrix',
       packages: new Map(),
     });
@@ -423,8 +422,8 @@ describe('createPluginProject', () => {
   it('removes a newly created output directory after template rendering fails', async () => {
     const output = path.join(tmpDir, 'new-output');
     mockResolveRhdhVersion.mockResolvedValueOnce({
-      rhdhVersion: '2.1.0',
-      backstageVersion: '1.54.6',
+      rhdhVersion: '2.2.0',
+      backstageVersion: '1.57.1',
       source: 'matrix',
       packages: new Map(),
     });
@@ -447,11 +446,11 @@ describe('createPluginProject', () => {
       .mockResolvedValueOnce('frontend');
 
     await expect(
-      completeInteractiveOptions({ rhdhVersion: '2.1.0' }, prompt),
+      completeInteractiveOptions({ rhdhVersion: '2.2.0' }, prompt),
     ).resolves.toEqual({
       name: 'example-plugin',
       type: 'frontend',
-      rhdhVersion: '2.1.0',
+      rhdhVersion: '2.2.0',
     });
     expect(prompt).toHaveBeenCalledTimes(2);
   });
@@ -463,14 +462,14 @@ describe('createPluginProject', () => {
 
     await expect(
       completeInteractiveOptions(
-        { template: 'backend-plugin', rhdhVersion: '2.1.0' },
+        { template: 'backend-plugin', rhdhVersion: '2.2.0' },
         prompt,
       ),
     ).resolves.toEqual({
       name: 'example-plugin',
       type: 'backend-plugin',
       template: 'backend-plugin',
-      rhdhVersion: '2.1.0',
+      rhdhVersion: '2.2.0',
     });
     expect(prompt).toHaveBeenCalledTimes(1);
   });

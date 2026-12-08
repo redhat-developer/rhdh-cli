@@ -54,7 +54,7 @@ describe('plugin dev', () => {
     // Generate, install, typecheck, and build one test frontend plugin for dev command tests
     log('Scaffolding test frontend plugin');
     await runCommand(
-      `"${rhdhCli}" plugin new test-frontend-plugin --type frontend --output "${pluginDir}" --rhdh-version 2.1.0`,
+      `"${rhdhCli}" plugin new test-frontend-plugin --type frontend --output "${pluginDir}" --rhdh-version 2.2.0`,
     );
 
     log('Installing dependencies in test plugin');

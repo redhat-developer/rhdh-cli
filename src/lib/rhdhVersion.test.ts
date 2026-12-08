@@ -102,7 +102,7 @@ describe('rhdhVersion', () => {
 
   describe('normalizeRhdhVersion', () => {
     it('returns default version when no input provided', () => {
-      expect(DEFAULT_RHDH_VERSION).toBe('2.1.0');
+      expect(DEFAULT_RHDH_VERSION).toBe('2.2.0');
       expect(normalizeRhdhVersion()).toBe(DEFAULT_RHDH_VERSION);
       expect(normalizeRhdhVersion('')).toBe(DEFAULT_RHDH_VERSION);
     });
@@ -151,7 +151,8 @@ describe('rhdhVersion', () => {
       expect(findStaticMatrixBackstageVersion('2.0.0')).toBe('1.52.0');
       expect(findStaticMatrixBackstageVersion('1.9.0')).toBe('1.45.3');
       expect(findStaticMatrixBackstageVersion('1.8.0')).toBe('1.42.5');
-      expect(findStaticMatrixBackstageVersion('main')).toBe('1.54.6');
+      expect(findStaticMatrixBackstageVersion('2.2.0')).toBe('1.57.1');
+      expect(findStaticMatrixBackstageVersion('main')).toBe('1.57.1');
     });
 
     it('resolves minor versions without patch to matrix entry', () => {

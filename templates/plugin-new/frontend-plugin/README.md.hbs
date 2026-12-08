@@ -1,15 +1,15 @@
 {{!--
-  RHDH overlay for the upstream @backstage/cli-module-new 0.1.6 frontend-plugin
-  README.md.hbs. The upstream file references running `yarn start` from a
-  Backstage monorepo root and navigating to a locally running Backstage app,
-  which is misleading for RHDH standalone plugin authors.
+  RHDH overlay for the upstream @backstage/cli-module-new 0.1.9 frontend-plugin
+  README.md.hbs. The upstream file still assumes a Backstage monorepo: it says
+  the plugin has been added to the app in "this repository" and tells the
+  reader to run `yarn start` from the root directory, which is misleading for
+  RHDH standalone plugin authors.
 
   This overlay keeps the same heading and description slot but replaces the
   monorepo installation instructions with standalone development guidance.
 
-  When the RHDH release targeting @backstage/cli-module-new 0.1.7+
-  (Backstage 1.55.0) is supported, review whether upstream has improved the
-  standalone-project README and remove this overlay if it has caught up.
+  Review this overlay again when the next RHDH release profile is added to
+  rhdhProfiles.ts; remove it once upstream documents standalone projects.
 --}}
 # {{pluginId}}
 
