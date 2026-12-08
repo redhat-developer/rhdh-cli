@@ -69,12 +69,15 @@ jobs:
           echo "branch=${LATEST_GA}" >> "$GITHUB_OUTPUT"
 
       - name: Publish
+        env:
+          BRANCH: ${{ inputs.branch }}
+          LATEST_GA_BRANCH: ${{ steps.detect-ga.outputs.branch }}
         run: |
-          if [ "${{ inputs.branch }}" = "main" ]; then
+          if [ "${BRANCH}" = "main" ]; then
             npm publish --access public --tag next
-          elif [ "${{ inputs.branch }}" = "${{ steps.detect-ga.outputs.branch }}" ]; then
+          elif [ "${BRANCH}" = "${LATEST_GA_BRANCH}" ]; then
             npm publish --access public --tag latest
-            npm dist-tag add "$(node -p "require('./package.json').name")@$(node -p "require('./package.json').version")" "${{ inputs.branch }}"
+            npm dist-tag add "$(node -p "require('./package.json').name")@$(node -p "require('./package.json').version")" "${BRANCH}"
           else
-            npm publish --access public --tag "${{ inputs.branch }}"
+            npm publish --access public --tag "${BRANCH}"
           fi
