@@ -23,7 +23,7 @@ jobs:
       # list yet (a brand-new release must stay publishable).
       - name: Read supported release branches
         id: lifecycle
-        uses: redhat-developer/rhdh/.github/actions/lifecycle@7bd94c823b3c54608c2dd19b546d4852bdbcefa1 # main
+        uses: redhat-developer/rhdh/.github/actions/lifecycle@9d2ac82c6987bf1f8588c6978d0b737ffcbb17be # main
         with:
           command: active-branches
           repository-url: ${{ github.server_url }}/${{ github.repository }}
